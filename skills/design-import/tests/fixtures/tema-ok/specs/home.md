@@ -9,6 +9,9 @@
 - **Skills usadas:** ninguna
 - **Grupo ACF:** Inicio
 - **Ubicación:** página de inicio (front page)
+- **SEO:**
+  - H1: «Muebles de diseño» (el título del hero)
+  - Tipo de página: `WebPage`
 - **Notas de página:**
   - h1 en el hero
   - título SEO "Inicio"

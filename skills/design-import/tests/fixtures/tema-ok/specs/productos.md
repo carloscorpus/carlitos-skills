@@ -9,6 +9,9 @@
 - **Skills usadas:** ninguna
 - **Grupo ACF:** Productos
 - **Ubicación:** página de opciones: archivo de producto
+- **SEO:**
+  - H1: «Productos» (la cabecera del catálogo)
+  - Tipo de página: `CollectionPage`
 - **Notas de página:** h1 en la cabecera del catálogo; los filtros se conectan en la fase de contenido dinámico
 - **Al filtrar:** sin recargar
 - **Paginación:** números

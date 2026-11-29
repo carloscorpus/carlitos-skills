@@ -2,7 +2,7 @@
 name: wp-vite-theme
 description: 'Scaffold a new WordPress theme (Local WP) with Vite + JS + Tailwind (latest) + pnpm. Use when the user starts a new WP theme project, says "inicia tema", "nuevo tema wp", "scaffold theme", "arranca proyecto wp con vite", or asks for the usual enqueue.php / vite.config.ts / style.css / header / footer base.'
 metadata:
-  version: "1.3.1"
+  version: "1.4.0"
 ---
 
 # wp-vite-theme
@@ -83,4 +83,5 @@ The Vite `base` needs no placeholder: `vite.config.ts` derives the theme folder 
 - Other page templates live in `pages/template-<name>.php` with `Template Name:`. Each template calls `get_header()` / `get_footer()` once.
 - Page pieces live in `template-parts/`: sections of a single page in `pages/<page>/<section>.php` (the home uses `home/`), pieces reused in 2+ pages or small blocks (card, button) in `components/<name>.php`; a page section that gets a second user moves to `components/`. Include with `get_template_part('template-parts/...', null, $args)` and read `$args` inside, escaping output. `forms/` and `modals/` belong to `wp-form` / `wp-modal`; do not mix them into `components/`.
 - New features → new file in `inc/`, required from `functions.php`. Keep `functions.php` only as loader.
+- `inc/seguridad.php` is the base hardening, invisible to visitors, the admin, the block editor and the public content API: `/wp-json/wp/v2/users` and `?author=N` closed without a session (user enumeration), no author in oEmbed, no users in the core sitemap, no WordPress version in feeds, XML-RPC off and the admin file editor off. Each measure has a filter to turn it back on (`<prefix>_xmlrpc`, `<prefix>_editor_de_archivos`). **Ask in every project whether XML-RPC is used** (Jetpack, the WordPress mobile app, a client plugin) and, if so, enable it with the filter. Never remove a measure silently. Details and reasons: [references/seguridad.md](references/seguridad.md).
 - Deploy: `dist/` is gitignored; build with dev server stopped, upload `dist/` plus modified PHP. Never upload `hot`, `node_modules/`, `src/`, or config files.

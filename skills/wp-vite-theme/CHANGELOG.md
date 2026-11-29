@@ -2,6 +2,14 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). Versionado semántico por skill; la versión vive en `metadata.version` de `SKILL.md`.
 
+## [1.4.0] - 2026-11-29
+
+### Agregado
+- **Endurecimiento base** en `inc/seguridad.php` (cargado desde `functions.php`), sin cambiar nada de lo que usan la visita, el admin, el editor de bloques ni la API pública de contenido: `/wp-json/wp/v2/users` cerrado sin sesión (en una entrega mostraba el usuario del administrador), `?author=N` sin sesión va a la portada, el oEmbed ya no publica el autor, el sitemap de WordPress sin usuarios, sin la versión de WordPress en los feeds, el editor de archivos del admin desactivado (`DISALLOW_FILE_EDIT`, lo recomienda la guía de seguridad de WordPress) y XML-RPC desactivado (sin métodos, sin pingbacks y sin la cabecera `X-Pingback`).
+- **XML-RPC: revisar en cada proyecto.** Jetpack, la app móvil de WordPress y algunos plugins lo usan; se reactiva con `add_filter('<prefijo>_xmlrpc', '__return_true');`. El `CLAUDE.md` del tema lo dice y la skill lo pregunta. El editor de archivos se reactiva con `<prefijo>_editor_de_archivos`.
+- `references/seguridad.md`: cada medida, por qué y qué sigue funcionando. `wp-form` no se ve afectado (usa `admin-ajax.php`).
+- Pruebas: el scaffold genera `inc/seguridad.php` con el prefijo y `functions.php` lo carga; con `php`, cada medida con WordPress simulado (`tests/seguridad.php`) y `php -l`.
+
 ## [1.3.1] - 2026-11-05
 
 ### Corregido

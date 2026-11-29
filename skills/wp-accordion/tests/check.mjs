@@ -44,6 +44,29 @@ function tokenize(html) {
     return { clean, tags };
 }
 
+// Preguntas del FAQPage de la página (JSON-LD que imprime wp-seo): el nombre de cada Question.
+function faqQuestions(html) {
+    const names = [];
+    for (const [, raw] of html.matchAll(/<script\b[^>]*type\s*=\s*["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi)) {
+        let data;
+        try {
+            data = JSON.parse(raw);
+        } catch {
+            continue;
+        }
+        const walk = (node) => {
+            if (Array.isArray(node)) return node.forEach(walk);
+            if (!node || typeof node !== 'object') return;
+            const types = [].concat(node['@type'] ?? []);
+            if (types.includes('Question') && typeof node.name === 'string') names.push(node.name);
+            Object.values(node).forEach(walk);
+        };
+        walk(data);
+    }
+    return names;
+}
+const sameText = (text) => text.replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#0?39;|&apos;/g, "'").replace(/\s+/g, ' ').trim().toLowerCase();
+
 const textBetween = (clean, from, to) => clean.slice(from, to).replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
 
 // Etiqueta de cierre que corresponde a `el` (cuenta las anidadas del mismo nombre).
@@ -84,6 +107,7 @@ export function audit(html) {
         if (count > 1) add('error', 'duplicate-id', `El id "${id}" aparece ${count} veces.`, `#${id}`);
     }
 
+    const summaryLabels = [];
     for (const d of items) {
         const a = d.el.attrs;
         const where = `#${a.id ?? '(sin id)'}`;
@@ -97,6 +121,7 @@ export function audit(html) {
         const summary = span(first);
         const label = first.attrs['aria-label']?.trim() || textBetween(clean, first.end, summary.to);
         if (!label) add('error', 'no-title', 'El <summary> no tiene texto: el botón no tiene nombre accesible.', where);
+        else summaryLabels.push(sameText(label));
 
         for (const t of summary.children) {
             if (INTERACTIVE.has(t.name)) add('error', 'summary-interactive', `<${t.name}> dentro del <summary>: es un elemento interactivo dentro de un botón. Muévelo al panel.`, where);
@@ -136,6 +161,13 @@ export function audit(html) {
             else if (group.filter((d) => 'open' in d.el.attrs).length > 1) add('warn', 'exclusive-open', 'Acordeón exclusivo con más de un ítem abierto al inicio: el navegador solo deja uno.', where);
         }
         if (group.length >= 3 && group.every((d) => 'open' in d.el.attrs)) add('warn', 'all-open', 'Todos los ítems empiezan abiertos: el acordeón no cumple su función.', where);
+    }
+
+    // FAQPage: el schema repite lo visible. Cada pregunta del JSON-LD es el título de un ítem de la página.
+    for (const question of faqQuestions(html)) {
+        if (!summaryLabels.includes(sameText(question))) {
+            add('error', 'faq-hidden', `La pregunta "${question}" está en el FAQPage pero no es el título de ningún ítem de la página: el schema solo repite preguntas visibles.`, 'FAQPage');
+        }
     }
 
     // ARIA a mano: un acordeón armado con div, role="button" y aria-expanded.

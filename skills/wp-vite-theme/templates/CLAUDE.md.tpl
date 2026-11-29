@@ -13,6 +13,7 @@ Stack: WordPress (Local WP) + Vite + Tailwind + pnpm.
 - Pon el código nuevo en un archivo nuevo de `inc/`, y agrégalo a `functions.php`.
 - Empieza todo archivo de `inc/` con `defined('ABSPATH') || exit;`.
 - Escapa toda salida con `esc_html`, `esc_url` o `esc_attr`.
+- `inc/seguridad.php` cierra sin sesión `/wp-json/wp/v2/users` y `?author=N`, quita el autor del oEmbed y los usuarios del sitemap, desactiva XML-RPC y el editor de archivos del admin. **Revisa en cada proyecto si se usa XML-RPC** (Jetpack, la app móvil de WordPress, algún plugin del cliente): si se usa, `add_filter('{{PREFIX}}_xmlrpc', '__return_true');` en un archivo de `inc/`. No quites una medida sin avisarme.
 - No crees `acf.php`, `acf-json/` ni field groups por iniciativa propia. Cómo se crean (admin, ACF JSON o código) lo define el pedido o la skill que lo haga; si no está definido, pregúntame.
 
 ## Páginas

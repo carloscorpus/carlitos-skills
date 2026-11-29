@@ -2,6 +2,14 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). Versionado semántico por skill; la versión vive en `metadata.version` de `SKILL.md`.
 
+## [1.1.0] - 2026-11-29
+
+### Cambiado
+- **Regla de FAQPage** (antes: "sin FAQPage"). Si el acordeón muestra preguntas reales con su respuesta, la página lleva `FAQPage`, aunque no sea solo de preguntas frecuentes; con contenido solo plegado, no; y el mismo bloque no se repite en muchas páginas. Lo imprime `wp-seo` (línea SEO del spec, `Preguntas:`) sumando el tipo al `WebPage` de Yoast desde el mismo campo que pinta la vista; el motor del acordeón sigue sin imprimir JSON-LD. `references/seo.md` explica que Google dejó de mostrar el resultado de FAQ en mayo de 2026 y por qué igual conviene.
+
+### Agregado
+- Auditoría: regla `faq-hidden`, cuando una pregunta del `FAQPage` de la página no es el título de ningún ítem (el schema solo repite lo visible). Fixtures `ok.html` y `bad.html` con su JSON-LD.
+
 ## [1.0.0] - 2026-10-21
 
 ### Agregado

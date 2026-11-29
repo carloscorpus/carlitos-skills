@@ -1,8 +1,8 @@
 <!doctype html>
 <html lang="es">
-<head><meta charset="utf-8"><title>Acordeón con errores</title></head>
+<head><meta charset="utf-8"><title>Acordeón con errores</title><script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":["WebPage","FAQPage"],"mainEntity":[{"@type":"Question","name":"¿Esta pregunta no se ve?","acceptedAnswer":{"@type":"Answer","text":"x"}}]}]}</script></head>
 <body>
-<!-- expect: duplicate-id, no-summary, no-title, summary-interactive, h1-inside, panel-hidden, img-alt, lazy, iframe-title, tabindex, no-name, all-open, aria-div, exclusive-open -->
+<!-- expect: duplicate-id, no-summary, no-title, summary-interactive, h1-inside, panel-hidden, img-alt, lazy, iframe-title, tabindex, no-name, all-open, aria-div, exclusive-open, faq-hidden -->
 <main>
     <!-- Exclusivo sin name en un ítem + id repetido + varios errores de contenido -->
     <div id="a" data-accordion data-exclusive>

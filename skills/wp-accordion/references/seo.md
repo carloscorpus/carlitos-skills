@@ -18,11 +18,13 @@ An accordion does not improve SEO. The rules here make sure it does not hurt, an
 - **A whole page made of accordions.** Usability suffers and so does skimming. Past ~10 items, group them under headings.
 - **Duplicated content.** The same text in an accordion and visible elsewhere on the page.
 
-## Why there is no FAQ structured data
+## FAQ structured data (`FAQPage`)
 
-`FAQPage` markup (JSON-LD) used to give FAQ rich results in Google. Since August 2023 Google only shows them for well-known government and health sites; for the rest of the web it has no visible effect. The skill therefore does not print it: it adds code and a second copy of the text to keep in sync, for nothing the user can see.
-
-If a project has a specific reason (a site in the health or government category, or a third-party tool that reads it), add it as part of the page's structured data, not in the accordion engine, and keep the JSON-LD identical to the visible text.
+- **When:** the accordion shows **real questions with their answers**, visible on that page (open or closed: a closed `<details>` is still in the HTML). The page does not need to be only a FAQ page: a service page with its own questions qualifies.
+- **When not:** content that is only collapsed (specs, conditions, "ver más", a menu), and the same block of questions repeated on many pages (one page per block).
+- **Who prints it:** `wp-seo`, never the accordion engine or the view. Yoast prints the schema in `<head>`, before the accordion renders, so `wp-seo` reads the same ACF repeater the view prints (the spec's SEO line, `Preguntas:` with the repeater and its question and answer subfields) and adds `FAQPage` to Yoast's `WebPage` with those questions. One source, so the JSON-LD never drifts from the visible text.
+- **Why it is still worth it:** Google stopped showing FAQ rich results for every site on 7 May 2026 (from 2023 only government and health sites had them). The markup is still valid schema.org and costs nothing extra: it tells other search engines and AI assistants which questions the page answers.
+- **Check:** `node tests/check.mjs <url>` reports `faq-hidden` when a question of the page's `FAQPage` is not the title of any item.
 
 ## Not covered by this skill
 

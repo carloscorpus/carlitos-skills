@@ -1,0 +1,8 @@
+{"key":"group_profesional","title":"Profesional","location":[[{"param":"post_type","operator":"==","value":"profesional"}]],"fields":[
+ {"key":"field_p1","name":"profesional_perfil","type":"group","sub_fields":[
+  {"key":"field_p2","name":"nombre_corto","type":"text"},
+  {"key":"field_p3","name":"cargo","type":"text"},
+  {"key":"field_p4","name":"colegiaturas","type":"repeater","sub_fields":[{"key":"field_p5","name":"registro","type":"text"}]}
+ ]},
+ {"key":"field_p6","name":"profesional_sobre","type":"group","sub_fields":[{"key":"field_p7","name":"biografia","type":"wysiwyg"}]}
+]}
