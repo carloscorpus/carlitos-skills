@@ -10,8 +10,11 @@
 - **Grupo ACF:** {{GRUPO_ACF}}
 - **Ubicación:** {{UBICACION}}
 - **Padre:** {{PADRE}}
+- **SEO:**
+  - H1: «texto ya visible que nombra el tema de la página» (de dónde sale)
+  - Tipo de página: `WebPage`
 - **Notas de página:**
-  - `h1`, título SEO y meta descripción
+  - título SEO y meta descripción del diseño, si los trae
   - cualquier cosa que afecte a toda la página (una nota por línea){{LISTADO}}
 - **Estado:** pendiente
 {{FILTROS}}

@@ -2,7 +2,7 @@
 // edita el original y corre `node scripts/sync-shared.mjs`.
 
 // Lector de los specs de design-import (specs/_index.md, _shared.md y una página por archivo).
-// Sin dependencias. Lo usan design-import (check.mjs), wp-acf (generate.mjs, check.mjs) y wp-query.
+// Sin dependencias. Lo usan design-import (check.mjs), wp-acf (generate.mjs, check.mjs), wp-query y wp-seo.
 //
 // ORIGINAL: shared/specs.mjs. Cada skill lleva su copia en skills/<skill>/scripts/lib/specs.mjs.
 // Edita solo este archivo y corre `node scripts/sync-shared.mjs`.
@@ -182,7 +182,93 @@ export function parsePage(text, file) {
             fields,
         };
     });
-    return { file, slug, prefix: `${slug.replaceAll('-', '_')}_`, labels: labels(header), filters: parseFilters(header), sections };
+    return { file, slug, prefix: `${slug.replaceAll('-', '_')}_`, labels: labels(header), filters: parseFilters(header), seo: parseSeo(header), sections };
+}
+
+// ---------- SEO ----------
+
+// Línea "- **SEO:**" del resumen de una página, con sus sub-viñetas (dos espacios + "- Clave: valor"):
+//   - H1: «texto visible»                       -> h1
+//   - Tipo de página: `ProfilePage`             -> pageTypes ['ProfilePage']
+//   - Entidad: `Person` (jobTitle `campo`, knowsAbout taxonomía `tax`, medicalSpecialty = `Psychiatric`)
+//                                               -> entity { type, props: [{ prop, kind: campo|taxonomía|valor, value }] }
+//   - Título: plantilla con variables de Yoast   -> title
+//   - Descripción: `campo`, `campo`              -> description ['campo', …] (respaldo, en orden)
+//   - Preguntas: `grupo.repeater` (pregunta, respuesta) -> faq { path, question, answer }
+//   - Aviso: texto libre                         -> notice
+// null si la página no tiene la línea. Las claves que no se reconocen quedan en `extra`.
+export function parseSeo(header) {
+    const lines = header.split('\n');
+    const start = lines.findIndex((line) => /^- \*\*SEO:\*\*/.test(line));
+    if (start === -1) return null;
+    const items = {};
+    const inline = lines[start].replace(/^- \*\*SEO:\*\*/, '').trim();
+    for (const line of lines.slice(start + 1)) {
+        const m = /^[ \t]+- ([^:]+):[ \t]*(.*)$/.exec(line);
+        if (!m) break;
+        items[fold(m[1])] = { key: m[1].trim(), value: m[2].trim() };
+    }
+    const get = (key) => items[key]?.value;
+    let entity = null;
+    if (get('entidad')) {
+        const value = get('entidad');
+        const type = ticks(value.split('(')[0])[0] ?? null;
+        const inside = /\((.*)\)\s*$/.exec(value)?.[1] ?? '';
+        const props = inside.split(',').map((part) => part.trim()).filter(Boolean).map((part) => ({
+            prop: /^([A-Za-z]+)/.exec(part)?.[1] ?? '',
+            kind: /=/.test(part) ? 'valor' : /taxonom[ií]a/i.test(part) ? 'taxonomía' : 'campo',
+            value: ticks(part)[0] ?? '',
+        }));
+        entity = { type, props };
+    }
+    let faq = null;
+    if (get('preguntas')) {
+        const value = get('preguntas');
+        const names = /\(([^)]*)\)/.exec(value)?.[1]?.split(',').map((n) => n.trim()).filter(Boolean) ?? [];
+        faq = { path: ticks(value)[0] ?? '', question: names[0] ?? 'pregunta', answer: names[1] ?? 'respuesta' };
+    }
+    const known = ['h1', 'tipo de pagina', 'entidad', 'titulo', 'descripcion', 'preguntas', 'aviso'];
+    return {
+        inline,
+        h1: get('h1') ?? null,
+        pageTypes: ticks(get('tipo de pagina')),
+        entity,
+        title: get('titulo') ? unwrap(get('titulo')) : null,
+        description: ticks(get('descripcion')),
+        faq,
+        notice: get('aviso') ?? null,
+        extra: Object.fromEntries(Object.entries(items).filter(([key]) => !known.includes(key)).map(([, item]) => [item.key, item.value])),
+    };
+}
+
+const ticks = (value) => [...(value ?? '').matchAll(/`([^`]+)`/g)].map((m) => m[1].trim());
+
+// Sección "## SEO" de _shared.md (null si no está o está vacía):
+//   - **Tipo de negocio:** `MedicalClinic`             -> businessTypes ['MedicalClinic'] (tipos de schema.org)
+//   - **Datos del negocio:** `opciones_contacto`        -> dataGroup (grupo de la página de opciones)
+//   - **Zona:** Lima, PE                                -> zone { text, region: 'Lima', country: 'PE' }
+//   - **Propiedades:** medicalSpecialty = `Psychiatric` -> props [{ prop, value }] (separadas por ;)
+//   - **Sin indexar:** `category`, `post_tag`          -> noindex ['category', 'post_tag'] (taxonomías que no van a Google
+//                                                         aunque tengan plantilla: decisión del proyecto)
+export function parseSeoShared(sharedText) {
+    const body = chunk(sharedText, 'SEO');
+    if (body === undefined) return null;
+    const info = labels(body);
+    const businessTypes = ticks(info['Tipo de negocio']);
+    const zoneText = (info.Zona ?? '').trim();
+    const zoneParts = zoneText.split(',').map((part) => part.trim()).filter(Boolean);
+    const props = (info.Propiedades ?? '').split(';').map((part) => part.trim()).filter(Boolean).map((part) => ({
+        prop: /^([A-Za-z]+)/.exec(part)?.[1] ?? '',
+        value: ticks(part)[0] ?? part.split('=')[1]?.trim() ?? '',
+    })).filter((p) => p.prop);
+    if (!businessTypes.length && !zoneText && !info['Datos del negocio']) return null;
+    return {
+        businessTypes,
+        dataGroup: ticks(info['Datos del negocio'])[0] ?? null,
+        zone: zoneText ? { text: zoneText, region: zoneParts.length > 1 ? zoneParts.slice(0, -1).join(', ') : null, country: zoneParts.at(-1) ?? null } : null,
+        props,
+        noindex: ticks(info['Sin indexar']),
+    };
 }
 
 // ---------- Plantillas PHP ----------

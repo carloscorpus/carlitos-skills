@@ -9,6 +9,9 @@
 - **Skills usadas:** wp-helper
 - **Grupo ACF:** Producto
 - **Ubicación:** tipo de contenido = producto
+- **SEO:**
+  - H1: el título del producto
+  - Tipo de página: `ItemPage`
 - **Notas de página:** el h1 es el título del producto
 - **Estado:** pendiente
 

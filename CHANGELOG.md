@@ -2,6 +2,17 @@
 
 Cambios del plugin completo. El detalle de cada skill está en `skills/<skill>/CHANGELOG.md`.
 
+## [1.44.0] - 2026-11-29
+
+### Agregado
+- `wp-seo` 1.0.0: skill nueva. Configurar (plantillas de título de Yoast sin «Archivo», noindex de taxonomías sin listado, autor y fecha desactivados, llms.txt, frases clave y schema desde ACF para cualquier tipo de negocio, aplicados desde Herramientas › SEO del tema sin pisar lo editado a mano), migrar (URLs viejas antes del cambio, mapeo, JSON para Redirection con «ignorar y pasar parámetros», verificación y restos del reemplazo de dominio) y auditar (recorre el sitemap: títulos, H1, schema, URLs de WordPress, bots de IA, llms.txt, seguridad básica; informe opcional para el cliente). Detalle en `skills/wp-seo/CHANGELOG.md`.
+
+### Cambiado
+- `design-import` 1.19.0: línea **SEO** en cada spec (qué texto visible es el H1 y el tipo de página para el schema) y sección **SEO** en `_shared.md` (tipo de negocio, datos y zona); si el H1 del diseño no nombra el tema, propone un texto ya visible sin cambiar el diseño. Detalle en `skills/design-import/CHANGELOG.md`.
+- `wp-accordion` 1.1.0: con preguntas y respuestas reales y visibles la página lleva `FAQPage` (lo imprime `wp-seo` sumándolo al WebPage de Yoast); la auditoría revisa que cada pregunta del schema esté visible. Detalle en `skills/wp-accordion/CHANGELOG.md`.
+- `wp-vite-theme` 1.4.0: endurecimiento base en `inc/seguridad.php` (usuarios de la API REST y `?author=N` cerrados sin sesión, oEmbed sin autor, sitemap sin usuarios, XML-RPC y editor de archivos desactivados con filtro para reactivarlos). Revisar XML-RPC en cada proyecto. Detalle en `skills/wp-vite-theme/CHANGELOG.md`.
+- `shared/specs.mjs`: `parseSeo()` (línea SEO de cada página, también en `parsePage().seo`) y `parseSeoShared()` (sección SEO de `_shared.md`). La copia se sincronizó en todas las skills; solo `design-import` y `wp-seo` cambian de comportamiento.
+
 ## [1.43.0] - 2026-11-26
 
 ### Cambiado

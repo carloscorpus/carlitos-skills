@@ -13,15 +13,16 @@
 
 | Skill                                            | Versión | Requiere                                                | Qué hace                                                                                                                                             |
 | ------------------------------------------------ | ------- | ------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
-| [`wp-vite-theme`](skills/wp-vite-theme/SKILL.md) | 1.3.1   | Nada: parte de un tema vacío                            | Crea la base de un tema WordPress (Local WP) con Vite, Tailwind y pnpm.                                                                              |
+| [`wp-vite-theme`](skills/wp-vite-theme/SKILL.md) | 1.4.0   | Nada: parte de un tema vacío                            | Crea la base de un tema WordPress (Local WP) con Vite, Tailwind y pnpm, con un endurecimiento base que no cambia nada de lo que ve la visita.          |
 | [`wp-form`](skills/wp-form/SKILL.md)             | 1.7.0   | Un tema WordPress con `functions.php` y Vite (pnpm)     | Formularios seguros y accesibles: Zod en el front y las mismas reglas en PHP, nonce, antispam, doble envío, `wp_mail` y envíos guardados opcionales. |
 | [`wp-modal`](skills/wp-modal/SKILL.md)           | 1.0.3   | Un tema WordPress con `functions.php` y Vite (pnpm); Tailwind recomendado; `wp-form` es opcional | Modales, confirmaciones, drawers, hojas inferiores y lightbox con el `<dialog>` nativo: el diseño sale de Figma; accesibilidad, SEO, movimiento y auditoría. |
-| [`wp-accordion`](skills/wp-accordion/SKILL.md)   | 1.0.0   | Un tema WordPress con `functions.php` y Vite (pnpm); Tailwind recomendado | Acordeones y FAQ con el `<details>` nativo: el diseño sale de Figma; accesibilidad, SEO, movimiento solo con CSS, responsive y auditoría. |
+| [`wp-accordion`](skills/wp-accordion/SKILL.md)   | 1.1.0   | Un tema WordPress con `functions.php` y Vite (pnpm); Tailwind recomendado | Acordeones y FAQ con el `<details>` nativo: el diseño sale de Figma; accesibilidad, SEO, movimiento solo con CSS, responsive y auditoría. |
 | [`wp-helper`](skills/wp-helper/SKILL.md)         | 1.3.1   | Un tema WordPress con `functions.php` (Vite no hace falta); ACF opcional | Helpers PHP con el prefijo del tema: imágenes seguras de campos ACF (array, ID, URL o vacío), enlaces seguros y accesibles, y texto con partes de otro color con marcadores configurables. |
-| [`design-import`](skills/design-import/SKILL.md) | 1.18.0  | Un tema WordPress y la carpeta de un diseño (`/add-dir`) o links de Figma; sigue la estructura de `wp-vite-theme` o la que detecte | Reordena el diseño exportado por Claude Design (HTML + CSS + JS con malas prácticas) en tokens, componentes, secciones y plantillas; deja un spec por página con los grupos y campos ACF documentados (también lo que se repite en todo el sitio, blog, catálogo y Woo, solo documentados o maquetados) y aplica solo lo que apruebas. |
+| [`design-import`](skills/design-import/SKILL.md) | 1.19.0  | Un tema WordPress y la carpeta de un diseño (`/add-dir`) o links de Figma; sigue la estructura de `wp-vite-theme` o la que detecte | Reordena el diseño exportado por Claude Design (HTML + CSS + JS con malas prácticas) en tokens, componentes, secciones y plantillas; deja un spec por página con los grupos y campos ACF documentados (también lo que se repite en todo el sitio, blog, catálogo y Woo, solo documentados o maquetados) y aplica solo lo que apruebas. |
 | [`wp-acf`](skills/wp-acf/SKILL.md)               | 1.13.0  | Un tema WordPress con los specs de `design-import` aplicados y ACF Pro 6.2 o superior; `wp-helper` recomendado | Pasa los specs a ACF Pro administrable: campos, tipos de contenido, taxonomías y páginas de opciones como ACF JSON sincronizado con la base de datos, el contenido del diseño cargado como contenido real, menús, logo y las plantillas leyendo de ACF. |
 | [`wp-query`](skills/wp-query/SKILL.md)           | 1.2.3   | Un tema WordPress con Vite y los specs de `design-import` (tabla Filtros); los tipos de contenido y campos de `wp-acf` | Hace funcionar los listados de posts y tipos de contenido: el loop real, filtros combinados (taxonomías, opciones ACF, rangos, fechas, búsqueda y orden), conteos, paginación, relacionados, SEO de las páginas filtradas y filtrar sin recargar. El diseño pone el HTML. |
 | [`wp-woocommerce`](skills/wp-woocommerce/SKILL.md) | 1.1.0 | Un tema WordPress con Vite y los specs de `design-import` con contenido `Origen: woo` y su tabla WooCommerce; el plugin WooCommerce en el Local para comparar versiones | Conecta la tienda que `design-import` maquetó sin perder el diseño ni romperse al actualizar WooCommerce: soporte del tema, los marcadores `// woo:` reemplazados por las funciones de WooCommerce con todos sus hooks, `@version` de cada plantilla igual a la original, mini-carrito que se actualiza solo, CSS de los bloques y una auditoría (sin pagos ni pedidos en el tema). Carrito, checkout, mini-carrito y cuenta: plantilla clásica o bloques, según el spec. |
+| [`wp-seo`](skills/wp-seo/SKILL.md)               | 1.0.0   | Un tema WordPress con Yoast SEO 25.3 o superior (Rank Math: solo se detecta y se audita); los specs de `design-import` con su línea SEO y el `acf-json/` de `wp-acf` recomendados; `playwright-core` solo para el informe en PDF | SEO y búsqueda con IA en tres modos. **Configurar:** títulos de Yoast sin «Archivo», noindex de lo que no tiene listado, llms.txt, frases clave investigadas, H1 que nombra el tema y schema desde ACF para cualquier tipo de negocio, aplicados desde el admin sin pisar lo editado a mano. **Migrar:** URLs viejas antes del cambio, mapeo y redirecciones para Redirection. **Auditar:** antes de entregar, con informe opcional para el cliente. |
 | [`wp-manual`](skills/wp-manual/SKILL.md)         | 1.1.0   | Un tema WordPress con ACF Pro y `acf-json/` (`wp-acf`); los specs de `design-import` ayudan a redactar; Edge o Chrome instalado y `playwright-core`, que se toma del proyecto o de otra carpeta y no se instala solo | Arma el manual de administración del cliente en PDF (horizontal, vertical o ambos): login, reglas generales, opciones, cada página con sus campos numerados sobre la captura del admin y la sección de la web como referencia, entradas y tipos de contenido, menús y logo. Borradores revisables, capturas de solo lectura del sitio local y un reporte aparte con lo que no se cubrió. |
 | [`img-webp`](skills/img-webp/SKILL.md)           | 1.0.0   | Nada: cualquier carpeta con imágenes (WordPress no hace falta); necesita `sharp`, que se toma del proyecto y no se instala solo | Convierte PNG, JPG y JPEG a WebP: cada imagen conserva su tamaño (solo se reduce lo que pasa de 2000 px de ancho) y su transparencia; los originales se mueven a un respaldo; actualiza las referencias (PHP, CSS, JS, specs) y se puede deshacer. SVG, GIF, AVIF y WebP no se tocan. |
 
@@ -66,7 +67,7 @@ front-page.php                       portada del sitio
 pages/                               plantillas de las demás páginas
 template-parts/pages/<página>/       secciones de una sola página (home/, nosotros/)
 template-parts/components/           piezas reutilizables (card, botón)
-inc/{setup,enqueue,cleanup,crear-inicio}.php
+inc/{setup,enqueue,cleanup,seguridad,crear-inicio}.php
 src/css/input.css, src/js/main.js
 vite.config.ts, pnpm-workspace.yaml, package.json
 ```
@@ -77,6 +78,8 @@ vite.config.ts, pnpm-workspace.yaml, package.json
 - `pnpm dev`: inicia Vite y crea el indicador `hot`.
 - `pnpm build`: genera `dist/manifest.json` y los assets finales.
 - WordPress usa Vite en desarrollo y el manifest en producción.
+
+- **Seguridad base** (`inc/seguridad.php`): cierra sin sesión `/wp-json/wp/v2/users` y `?author=N` (mostraban el usuario del administrador), quita el autor del oEmbed y los usuarios del sitemap, y desactiva XML-RPC y el editor de archivos del admin. No cambia nada de lo que ven la visita, el admin ni el editor. **XML-RPC se revisa en cada proyecto:** si se usa Jetpack o la app móvil, se reactiva con `add_filter('<prefijo>_xmlrpc', '__return_true');`. Detalle en `skills/wp-vite-theme/references/seguridad.md`.
 
 **Despliegue:** ejecuta `pnpm build` con el servidor detenido. Publica `dist/` junto con los PHP modificados. No publiques `hot`, `node_modules/`, `src/` ni los archivos de configuración.
 
@@ -131,7 +134,7 @@ template-parts/accordions/<id>.php vista de cada acordeón (diseño de Figma)
 ```
 
 - JS mínimo: modo exclusivo en navegadores viejos, abrir el ítem al llegar con un `#ancla` y eventos `accordion:open` / `accordion:close`. Sin él, el acordeón funciona igual.
-- Sin datos estructurados `FAQPage`: desde 2023 Google solo muestra ese resultado a sitios de gobierno y salud, así que en un sitio normal no aporta. El detalle está en `skills/wp-accordion/references/seo.md`.
+- **`FAQPage` solo con preguntas reales:** si el acordeón muestra preguntas con su respuesta, la página lleva `FAQPage` (aunque no sea solo de preguntas frecuentes); con contenido solo plegado, no; y el mismo bloque no se repite en muchas páginas. Lo imprime `wp-seo` desde el mismo campo que pinta la vista, sumándolo al WebPage de Yoast; el acordeón no imprime JSON-LD. Google dejó de mostrar el resultado de FAQ en mayo de 2026, pero el dato sigue diciendo a otros buscadores y a la IA qué responde la página. La auditoría avisa si una pregunta del schema no se ve en la página. Detalle en `skills/wp-accordion/references/seo.md`.
 - Auditoría: `node skills/wp-accordion/tests/check.mjs <url | archivo.html>` revisa título del botón, interactivos dentro del `<summary>`, `h1`, ARIA armado a mano, paneles ocultos, `name` en modo exclusivo, ids, imágenes e iframes.
 - Sin vistas de ejemplo: la skill las arma desde el diseño. El detalle está en `skills/wp-accordion/references/`.
 
@@ -180,6 +183,7 @@ template-parts/components/<nombre>.php
 - **Grupos ACF:** cada página es un grupo de campos con su regla de ubicación y cada sección es un campo `group` (`home_hero`); los nombres siguen siendo `home_hero_titulo`.
 - **Todo el sitio:** el logo y el ícono van en Personalizar (Identidad del sitio), los menús son menús de WordPress y lo demás que se repite (logo alternativo, contacto, redes, textos del pie) son campos de una página de opciones, documentados en `specs/opciones.md` con nombres `opciones_<área>_<campo>`.
 - **Blog, catálogo y WooCommerce:** se preguntan una vez y se documentan (tipo de contenido, taxonomías, filtros, plantillas, acción del botón). Se maquetan con elementos de ejemplo fijos; no escribe consultas, filtrado real, paginación ni lógica de Woo.
+- **SEO desde el spec:** cada página lleva una línea **SEO** (qué texto ya visible es el único H1 y el tipo de página para los datos estructurados) y `_shared.md` una sección **SEO** (tipo de negocio, datos y zona). Si el H1 del diseño es una frase que no nombra el tema, propone otro texto visible como H1 sin cambiar el diseño ni la estructura. Lo usa `wp-seo`.
 - **Sin límites para el usuario:** la descripción de un campo recomienda largo de texto y medida de imagen, pero no se valida nada; la imagen se adapta al diseño con `aspect-ratio` y `object-cover`.
 - Comandos: `node skills/design-import/scripts/analyze.mjs --source <carpeta>`, `init.mjs [--page <slug> …]`, `check.mjs`; con Figma: `init.mjs --figma`, `figma-links.mjs`, `figma-lectura.mjs`, `figma-inventario.mjs`.
 - Prueba: `node skills/design-import/tests/check.mjs`.
@@ -260,6 +264,29 @@ woocommerce/                     las plantillas del diseño, conectadas
 - Comandos: `node skills/wp-woocommerce/scripts/status.mjs`, `install.mjs [--dry-run]`, `check.mjs [--woo <raíz del plugin>]`.
 - Prueba: `node skills/wp-woocommerce/tests/check.mjs [--php <ruta>]`. Usa plantillas de WooCommerce falsas; con `php` revisa la sintaxis y carga la base con funciones de WordPress simuladas.
 - **Probado en Local WP** con WooCommerce 11.2.2: tienda, ficha, carrito clásico, checkout en bloques y el mini-carrito por AJAX. Queda por ver en un navegador el ancho de celular y un pago real con la pasarela del proyecto.
+
+## wp-seo
+
+Después de `wp-acf` (y otra vez antes de entregar): pide `configura el SEO`, `títulos de Yoast`, `schema`, `palabras clave`, `migración y redirecciones` o `auditoría SEO`. Parte de lo que el tema ya tiene: la línea **SEO** de cada spec, la sección **SEO** de `_shared.md`, `acf-json/` y las opciones del sitio. Nació de una entrega real con títulos «Especialistas archivo», perfiles con el mismo título, H1 con frases y correos `@www.` que dejó la migración.
+
+1. **Configurar:** `generate.mjs` arma `inc/seo/config.php`: plantillas de título y descripción de Yoast para cada contenido, archivo y taxonomía (nunca «Archivo»; con variables de campos ACF como `%%cf_especialista_perfil_cargo%%`), noindex de las taxonomías sin listado propio, autor y fecha desactivados, llms.txt, el schema y el inventario aprobado de palabras clave. En el admin, **Herramientas › SEO del tema** muestra actual → propuesto y aplica solo lo marcado: nunca pisa lo editado a mano.
+2. **Palabras clave:** búsqueda web y, como apoyo opcional, el autocompletado de Google y Bing (`keywords.mjs`); queda `specs/seo/palabras-clave.md` (URL, frase clave, título, descripción, H1) para aprobar. Lo aprobado llena la frase clave objetivo de Yoast.
+3. **Schema desde ACF** sumado al de Yoast, para cualquier tipo de negocio (el del spec): tipo, teléfono, correo, dirección separada y horario desde las opciones; el tipo de cada página (ProfilePage, MedicalWebPage…) y su entidad (`Person` para personas, nunca `Physician`); FAQPage solo con preguntas visibles. Meta descripción de respaldo desde ACF y alt «Foto de {nombre}».
+4. **Migrar** (`redirects.mjs`): guarda las URLs del sitio viejo **antes** del cambio, propone el mapeo viejo → nuevo, exporta el JSON para el plugin Redirection (301, ignorar y pasar parámetros) y lo verifica con y sin `?utm_…`/`?fbclid=…`. Lo de cuentas (DNS, Search Console, Google Business) queda en una lista para el usuario.
+5. **Auditar** (`audit.mjs <url>`): recorre el sitemap, solo lectura, y resume ✅/⚠️/❌: estado, redirecciones, enlaces rotos, títulos, descripciones, H1, canonical, Open Graph, imágenes, schema, URLs especiales de WordPress, robots.txt con los bots de IA, llms.txt, seguridad básica y restos de dominio (correos `@www.` o `@….local`; las URLs `.local` del sitio local no cuentan). El informe para el cliente (HTML/PDF, `report.mjs`) es opcional.
+
+```text
+inc/seo/motor.php, schema.php, pieza.php, descripcion.php, admin.php   motor (no se edita por proyecto)
+inc/seo/config.php                  lo del proyecto (generado desde los specs)
+specs/seo/palabras-clave.md         inventario: URL, frase clave, título, descripción, H1, estado
+specs/seo/migracion/                urls-viejas.json, sitemaps/, mapeo.md, redirection.json, pendientes-cuenta.md
+specs/seo/auditoria/                <fecha>-<sitio>.md y .json
+```
+
+- **Yoast analiza solo el editor de WordPress**, no los campos ACF ni la plantilla: sus semáforos dan falsos rojos en estos temas. La verdad la dice la auditoría (el HTML real).
+- **Rank Math:** se detecta y se audita; el schema también se le suma, y los ajustes quedan como lista para hacerlos a mano.
+- Comandos: `node skills/wp-seo/scripts/status.mjs`, `install.mjs [--dry-run]`, `generate.mjs [--dry-run]`, `check.mjs`, `keywords.mjs --frases "…"`, `redirects.mjs --capturar <url> | --mapear --nuevo <url> | --exportar | --verificar <url>`, `audit.mjs <url> [--out <dir>]`, `report.mjs [--pdf]`.
+- Prueba: `node skills/wp-seo/tests/check.mjs` (sin red: los sitios son servidores locales de la prueba; con `php`, también el motor con WordPress simulado).
 
 ## wp-manual
 

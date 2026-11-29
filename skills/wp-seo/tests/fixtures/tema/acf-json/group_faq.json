@@ -1,0 +1,8 @@
+{"key":"group_faq","title":"Preguntas frecuentes","location":[[{"param":"page_template","operator":"==","value":"pages/template-faq.php"}]],"fields":[
+ {"key":"field_f1","name":"faq_preguntas","type":"group","sub_fields":[
+  {"key":"field_f2","name":"grupos","type":"repeater","sub_fields":[
+   {"key":"field_f3","name":"titulo","type":"text"},
+   {"key":"field_f4","name":"preguntas","type":"repeater","sub_fields":[{"key":"field_f5","name":"pregunta","type":"text"},{"key":"field_f6","name":"respuesta","type":"textarea"}]}
+  ]}
+ ]}
+]}

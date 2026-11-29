@@ -1,0 +1,9 @@
+{"key":"group_opciones","title":"Ajustes del sitio","location":[[{"param":"options_page","operator":"==","value":"ajustes-del-sitio"}]],"fields":[
+ {"key":"field_o1","name":"opciones_contacto","type":"group","sub_fields":[
+  {"key":"field_o2","name":"telefono_citas","type":"text"},
+  {"key":"field_o3","name":"telefono","type":"text"},
+  {"key":"field_o4","name":"correo","type":"email"},
+  {"key":"field_o5","name":"direccion","type":"text"},
+  {"key":"field_o6","name":"horario","type":"repeater","sub_fields":[{"key":"field_o7","name":"dias","type":"checkbox"},{"key":"field_o8","name":"abre","type":"time_picker"},{"key":"field_o9","name":"cierra","type":"time_picker"}]}
+ ]}
+]}

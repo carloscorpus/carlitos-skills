@@ -1,13 +1,15 @@
 #!/usr/bin/env node
-// Prueba de wp-vite-theme: la elección del PHP de Local para `php -l`. Sin dependencias: arma un Local falso en una carpeta temporal.
+// Prueba de wp-vite-theme: la elección del PHP de Local para `php -l`, el scaffold y el endurecimiento (inc/seguridad.php). Sin dependencias: arma un Local falso en una carpeta temporal.
 //
 // Uso: node skills/wp-vite-theme/tests/check.mjs
 // Sale 0 si todo pasa, 1 si algo falla.
 
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { findLocalPhp, findSite, securityInfo, securityWarning } from '../scripts/local-php.mjs';
 
 const tmp = mkdtempSync(join(tmpdir(), 'wp-vite-theme-'));
@@ -147,6 +149,36 @@ test('tabla de soporte: versiones viejas, vencidas y más nuevas que la tabla', 
     assert.match(securityWarning('8.1.31', '2026-11-05'), /ya no recibe parches de seguridad desde el 2025-12-31/);
     assert.deepEqual(securityInfo('9.0.0', '2026-11-05'), { until: null, supported: true, known: false });
     assert.equal(securityWarning('9.0.0', '2026-11-05'), null);
+});
+
+// ---------- Scaffold y endurecimiento (inc/seguridad.php) ----------
+
+const skillDir = join(dirname(fileURLToPath(import.meta.url)), '..');
+const scaffolded = join(tmp, 'tema-demo');
+test('scaffold: genera inc/seguridad.php con el prefijo y functions.php lo carga', () => {
+    const r = spawnSync(process.execPath, [join(skillDir, 'scripts/scaffold.mjs'), '--target', scaffolded, '--name', 'Tema Demo', '--author', 'Prueba', '--uri', 'https://demo.test'], { encoding: 'utf8' });
+    assert.equal(r.status, 0, r.stdout);
+    const functions = readFileSync(join(scaffolded, 'functions.php'), 'utf8');
+    assert.match(functions, /require_once get_theme_file_path\('\/inc\/seguridad\.php'\);/);
+    const seguridad = readFileSync(join(scaffolded, 'inc/seguridad.php'), 'utf8');
+    assert.match(seguridad, /^<\?php\r?\ndefined\('ABSPATH'\) \|\| exit;/);
+    assert.match(seguridad, /apply_filters\('tema_demo_xmlrpc', false\)/);
+    assert.doesNotMatch(seguridad, /\{\{/);
+    assert.match(readFileSync(join(scaffolded, 'CLAUDE.md'), 'utf8'), /Revisa en cada proyecto si se usa XML-RPC/);
+});
+
+test('seguridad.php: cada medida con WordPress simulado (necesita php)', () => {
+    const local = findLocalPhp({ theme: scaffolded });
+    if (!local.php) {
+        console.log('     (sin php: se omite)');
+        return;
+    }
+    const r = spawnSync(local.php, ['-d', 'display_startup_errors=0', join(skillDir, 'tests/seguridad.php'), join(scaffolded, 'inc/seguridad.php'), 'tema_demo'], { encoding: 'utf8' });
+    const out = JSON.parse(r.stdout.slice(r.stdout.indexOf('{')));
+    assert.equal(r.status, 0, JSON.stringify(out.failures, null, 2));
+    assert.ok(out.passed >= 14, `${out.passed} casos`);
+    const lint = spawnSync(local.php, ['-d', 'display_startup_errors=0', '-l', join(scaffolded, 'inc/seguridad.php')], { encoding: 'utf8' });
+    assert.equal(lint.status, 0, lint.stdout);
 });
 
 rmSync(tmp, { recursive: true, force: true });

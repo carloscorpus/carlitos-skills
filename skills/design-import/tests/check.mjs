@@ -592,6 +592,31 @@ try {
         assert.ok(duplicated.json.warnings.some((w) => /criterios de página ya están/.test(w.message)));
     });
 
+    test('check: la línea SEO y la sección SEO avisan (no fallan) si faltan o quedan pendientes', () => {
+        const sinLinea = broken('seo-sin-linea', edit('specs/home.md', '- **SEO:**\n  - H1: «Muebles de diseño» (el título del hero)\n  - Tipo de página: `WebPage`\n', ''));
+        assert.equal(sinLinea.code, 0, sinLinea.stdout);
+        assert.ok(sinLinea.json.warnings.some((w) => w.file === 'home.md' && /Falta la línea "SEO"/.test(w.message)));
+        const aviso = broken('seo-aviso', edit('specs/home.md', '  - Tipo de página: `WebPage`\n', '  - Tipo de página: `WebPage`\n  - Aviso: el H1 del diseño «Vive mejor» no nombra el tema\n'));
+        assert.ok(aviso.json.warnings.some((w) => /aviso de H1 pendiente: el H1 del diseño «Vive mejor»/.test(w.message)));
+        const medico = broken('seo-physician', edit('specs/producto.md', '  - Tipo de página: `ItemPage`\n', '  - Tipo de página: `ProfilePage`\n  - Entidad: `Physician` (jobTitle `producto_ficha_precio`)\n'));
+        assert.ok(medico.json.warnings.some((w) => /una persona es "Person"/.test(w.message)));
+        const sinTipo = broken('seo-sin-tipo', edit('specs/productos.md', '  - Tipo de página: `CollectionPage`\n', ''));
+        assert.ok(sinTipo.json.warnings.some((w) => /falta "Tipo de página"/.test(w.message)));
+        const opciones = broken('seo-opciones', () => {});
+        assert.ok(!opciones.json.warnings.some((w) => w.file === 'opciones.md' && /SEO/.test(w.message)), 'el spec global no lleva línea SEO');
+        const sinSeccion = broken('seo-sin-seccion', edit('specs/_shared.md', '## SEO\n', '## Otra\n'));
+        assert.equal(sinSeccion.code, 0);
+        assert.ok(sinSeccion.json.warnings.some((w) => w.file === '_shared.md' && /Falta la sección "## SEO"/.test(w.message)));
+        const pais = broken('seo-pais', edit('specs/_shared.md', 'Lima, PE', 'Lima, Perú'));
+        assert.ok(pais.json.warnings.some((w) => /código de 2 letras/.test(w.message)));
+    });
+
+    test('init: el spec nuevo trae la línea SEO para llenar', () => {
+        const tpl = readFileSync(join(skillDir, 'templates/specs/pagina.md.tpl'), 'utf8');
+        assert.match(tpl, /- \*\*SEO:\*\*\r?\n  - H1: .*\r?\n  - Tipo de página: `WebPage`/);
+        assert.match(readFileSync(join(skillDir, 'templates/specs/_shared.md.tpl'), 'utf8'), /## SEO[\s\S]*- \*\*Tipo de negocio:\*\*/);
+    });
+
     test('check: no se aprueban páginas con _shared.md pendiente', () => {
         const r = broken('shared', edit('specs/_shared.md', 'aprobado', 'pendiente'));
         assert.match(messages(r), /Aprueba _shared\.md/);

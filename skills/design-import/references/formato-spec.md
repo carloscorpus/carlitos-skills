@@ -17,14 +17,19 @@
 - **Grupo ACF:** Inicio
 - **Ubicación:** página de inicio (front page)
 - **Padre:** ninguno
+- **SEO:**
+  - H1: «Diseño de interiores en Lima» (la etiqueta del hero; la frase grande pasa a `<p>` con las mismas clases)
+  - Tipo de página: `WebPage`
+  - Aviso: el H1 del diseño «Espacios que inspiran» no nombra el tema
 - **Notas de página:**
-  - h1 en el hero
   - título SEO "Inicio | Empresa"
   - sin meta descripción en el diseño
 - **Estado:** pendiente
 ```
 
-`Notas de página`: a list, one note per indented line under the label (`h1`, SEO title and description, `noindex`, animations, anything that affects the whole page). No acceptance criteria here: those are in `_shared.md`. `check.mjs` warns about a long single-line paragraph. `Resumen`: what the page is about and what the visitor does there, in one or two sentences. `Skills usadas`: `ninguna` or the skills the sections delegate to.
+`SEO` (for `wp-seo`): sub-bullets, two spaces. `H1`: the visible text that is the page's only `h1` and where it comes from; it must name the topic of the page (what someone would search: "Psiquiatría", "Depresión", the person's name), not a slogan. When the design's `h1` is a phrase, **never change the design or the structure**: propose an already visible text (eyebrow, label, name, breadcrumb's last item) as the `h1`, the phrase becomes a `<p>` with the same classes, and write `Aviso:` with the design's `h1` until the user agrees. `Tipo de página`: the schema.org type of the page: `WebPage`, `ProfilePage` (a person's profile), `CollectionPage` (a list), `AboutPage`, `ContactPage`, `MedicalWebPage` (a health condition or treatment)… Optional, when the page is about something with its own data: `Entidad: \`Person\` (jobTitle \`campo\`, knowsAbout taxonomía \`tax\`)` (a person is `Person`, never `Physician`, which is a practice), `Título:` (a Yoast title template for a detail, list or taxonomy: `%%title%% %%sep%% %%cf_<campo>%% %%sep%% %%sitename%%`), `Descripción:` (the field for the fallback meta description), `Preguntas:` (the repeater with visible questions and answers, only when the page shows them). The full format is in `wp-seo`'s `references/spec-seo.md`. `check.mjs` warns when the line or its `H1`/`Tipo de página` is missing and while an `Aviso` stays.
+
+`Notas de página`: a list, one note per indented line under the label (the design's SEO title and description, `noindex`, animations; the `h1` goes in `SEO`, anything that affects the whole page). No acceptance criteria here: those are in `_shared.md`. `check.mjs` warns about a long single-line paragraph. `Resumen`: what the page is about and what the visitor does there, in one or two sentences. `Skills usadas`: `ninguna` or the skills the sections delegate to.
 
 `Tipo`: `estática`, `listado`, `detalle` or `global` (only the `opciones` spec, for what repeats on every page). `Contenido`: `ninguno` for a static page; for a list or detail, the name of a row of the "Contenido dinámico" table in `_shared.md` (`check.mjs` verifies it). `Grupo ACF`: the name of the page's field group. `Ubicación`: its location rule, in plain words (`página de inicio (front page)`, `página de entradas (posts page)` for the blog list, `plantilla <archivo>`, `página de opciones: <nombre>`, `tipo de contenido = <contenido>`, or `ninguna` with `Grupo ACF: ninguno` for a page with no fields of its own: login, account, cart, checkout). `init.mjs --page` fills all four with defaults you adjust. A 1.0 spec without them still validates, with a warning.
 

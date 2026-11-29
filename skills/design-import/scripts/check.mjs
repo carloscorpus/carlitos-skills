@@ -17,7 +17,7 @@ import { parseArgs } from 'node:util';
 import { parseEnlaces } from './figma/enlaces.mjs';
 import { fail } from './lib/common.mjs';
 import {
-    FILTER_TYPES, ORDER_KEYWORDS, WOO_MODES, WOO_PIECES, labels, lineSplits, noAccent, normalizeText, parseDynamicContent, parseFilters, parseTable, parseWoo, phpLiterals, phpTexts, read, unwrap,
+    FILTER_TYPES, ORDER_KEYWORDS, WOO_MODES, WOO_PIECES, labels, lineSplits, noAccent, normalizeText, parseDynamicContent, parseFilters, parseSeo, parseSeoShared, parseTable, parseWoo, phpLiterals, phpTexts, read, unwrap,
 } from './lib/specs.mjs';
 
 let args;
@@ -193,6 +193,11 @@ else {
         const info = labels(block);
         sharedComponents.push({ name, destino: unwrap(info.Destino ?? ''), args: argNames(info.Argumentos ?? '') });
     }
+    // SEO (lo usa wp-seo): aviso, no error, para que los specs anteriores sigan pasando.
+    const seoShared = parseSeoShared(sharedText);
+    if (!seoShared) warn('_shared.md', 'Falta la sección "## SEO" (tipo de negocio, datos del negocio y zona): la usa wp-seo para los datos estructurados.');
+    else if (!seoShared.businessTypes.length) warn('_shared.md', 'SEO: falta el "Tipo de negocio" (un tipo de schema.org entre comillas invertidas).');
+    else if (seoShared.zone?.country && !/^[A-Z]{2}$/.test(seoShared.zone.country)) warn('_shared.md', `SEO: en "Zona" el país va con el código de 2 letras (PE, MX, ES), no "${seoShared.zone.country}".`);
 }
 
 // ---------- _index.md ----------
@@ -238,6 +243,17 @@ for (const name of pageFiles) {
     else if (notesList && notesList[1].trim().length > 280) warn(name, 'Las notas de página son un párrafo largo: pasa cada nota a una línea de lista bajo "Notas de página:".');
     if (commonCriteria.size && /Criterios de página/.test(pageLabels['Notas de página'] ?? '')) warn(name, 'Los criterios de página ya están en _shared.md ("Criterios comunes"): quítalos de las notas.');
     for (const label of PAGE_LABELS) if (!pageLabels[label]) error(name, `Falta "${label}" en el resumen de la página.`);
+    // SEO (lo usa wp-seo): solo avisos. El H1 nombra el tema de la página sin cambiar el diseño.
+    if (noAccent(pageLabels.Tipo ?? '') !== 'global') {
+        const seo = parseSeo(header);
+        if (!seo) warn(name, 'Falta la línea "SEO" (H1 y tipo de página) en el resumen: la usa wp-seo.');
+        else {
+            if (!seo.h1) warn(name, 'SEO: falta "H1" (el texto visible que nombra el tema de la página).');
+            if (!seo.pageTypes.length) warn(name, 'SEO: falta "Tipo de página" (WebPage, ProfilePage, CollectionPage…).');
+            if (seo.notice) warn(name, `SEO: aviso de H1 pendiente: ${seo.notice}`);
+            if (['Physician', 'IndividualPhysician'].includes(seo.entity?.type)) warn(name, 'SEO: Physician es un consultorio en schema.org; una persona es "Person".');
+        }
+    }
     // Los specs de la 1.0 no traen Tipo, Contenido, Grupo ACF ni Ubicación: avisan, no fallan.
     const grouped = pageLabels['Grupo ACF'] !== undefined;
     if (!grouped) warn(name, 'Spec con formato 1.0: agrega Tipo, Contenido, Grupo ACF y Ubicación en el resumen, y Grupo en cada sección.');

@@ -2,7 +2,7 @@
 name: wp-accordion
 description: 'Build an accessible accordion, FAQ, collapsible list or "expand/collapse" section in a WordPress theme with Vite and pnpm (Tailwind by default), on the native `<details>`/`<summary>`. Design comes from Figma or an imported HTML; the skill adds structure, behavior, accessibility, SEO-safe rules, motion, responsive rules and a static audit. Use when a spec says `skill: wp-accordion`, or the user asks for an accordion, "acordeón", FAQ, "preguntas frecuentes", collapsible, "desplegable" or "expandir/colapsar", or gives a Figma frame of one.'
 metadata:
-  version: "1.0.0"
+  version: "1.1.0"
 ---
 
 # wp-accordion
@@ -32,6 +32,7 @@ Detail lives in `references/` and is read only by the step that points to it.
    - **Mode:** several items open at once (default) or exclusive (opening one closes the others). Recommend exclusive only for a short list where the user compares answers; for long content, several open is friendlier.
    - **Open at the start:** none (recommended), the first, or a specific one. Content that matters must not depend on an item being closed.
    - **Items:** fixed text in the view, or a list from the project (ACF repeater, options page). With a list, use `<prefix>_accordion($id, $items)`.
+   - **Questions and answers:** if the items are real questions with their answers, they come from a list (ACF repeater) and the page spec's SEO line gets `Preguntas:` with that repeater, so `wp-seo` adds `FAQPage` from the same data. Collapsed content that is not Q&A does not.
    - **Heading:** is the item title a real heading of the page (an h2/h3 in the design's outline)? If yes, pass `heading`. If it is just a label, leave it out.
    - **Motion:** only if the design does not define it. Read [references/motion.md](references/motion.md), offer the options and recommend one. Never add motion the user did not accept.
    - **Tailwind:** detect it (`tailwindcss` in `package.json` or `@import "tailwindcss"` in the main CSS). If found, use it without asking. If not, ask how the classes should be written.
@@ -72,7 +73,7 @@ Detail lives in `references/` and is read only by the step that points to it.
 
 - [references/figma-mapping.md](references/figma-mapping.md): design → options, classes and tokens.
 - [references/accessibility.md](references/accessibility.md): what the native `<details>` already does, what the engine adds, and the rules the audit checks.
-- [references/seo.md](references/seo.md): what helps, what hurts, and why there is no FAQ schema.
+- [references/seo.md](references/seo.md): what helps, what hurts, and when the page gets FAQPage (printed by wp-seo, not by the accordion).
 - [references/motion.md](references/motion.md): the animation, how it degrades, and reduced motion.
 - [references/acceptance.md](references/acceptance.md): audit and browser checklist.
 
@@ -86,6 +87,6 @@ Detail lives in `references/` and is read only by the step that points to it.
 - Do not put an `<h1>` inside an accordion, and do not leave an item without a title.
 - Do not load panel content with `fetch`; print it in the page and lazy-load heavy images and iframes.
 - Do not use an accordion for content that is the point of the page (the main text of a service, a product description): make it visible, or a page of its own.
-- Do not add FAQ structured data (`FAQPage`): it has no effect on regular sites (see `references/seo.md`).
+- Do not print JSON-LD from the accordion engine or the view. When the accordion shows real questions with their answers, the page gets `FAQPage` from `wp-seo` (the spec's SEO line, `Preguntas:`), read from the same field the view prints. Content that is only collapsed (specs, "ver más") never gets it, and the same block of questions is not repeated across pages (see `references/seo.md`).
 - Do not animate without `prefers-reduced-motion` support; the engine handles it, so do not add your own transitions.
 - Do not consider the accordion finished while `install.mjs --check` does not exit `0` and the audit reports errors.

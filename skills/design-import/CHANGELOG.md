@@ -2,6 +2,15 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). Versionado semántico por skill; la versión vive en `metadata.version` de `SKILL.md`.
 
+## [1.19.0] - 2026-11-29
+
+### Agregado
+- **Línea SEO en cada spec de página** (`- **SEO:**` con sub-viñetas, la lee `wp-seo`): `H1` (qué texto ya visible es el único `h1` y de dónde sale), `Tipo de página` (el tipo de schema.org: `WebPage`, `ProfilePage`, `CollectionPage`, `MedicalWebPage`…) y, si aplica, `Entidad`, `Título`, `Descripción` y `Preguntas`. `init.mjs` la deja lista para llenar.
+- **El H1 nombra el tema sin cambiar el diseño:** si el `h1` del diseño es una frase («La estabilidad es posible»), el spec propone un texto ya visible (etiqueta, nombre, rótulo) como `h1`, la frase pasa a `<p>` con las mismas clases, y queda un `Aviso:` hasta que el usuario lo apruebe. Nunca se cambia el diseño ni la estructura.
+- **Sección "## SEO" en `_shared.md`:** tipo de negocio (schema.org), grupo de datos del negocio y zona (ciudad y país de 2 letras); se pregunta una vez en la etapa A. `sitio-global.md` documenta la dirección separada (calle, distrito, región, código postal, país) y el horario (`dias`, `abre`, `cierra`) para un negocio con local.
+- `check.mjs` avisa (no falla, para que los specs anteriores sigan pasando) cuando falta la línea SEO o su `H1`/`Tipo de página`, mientras queda un `Aviso` de H1, cuando una persona se marca `Physician` y cuando falta la sección SEO o el país no es de 2 letras. El spec `opciones` no lleva línea SEO.
+- `shared/specs.mjs`: `parseSeo()` y `parseSeoShared()` (también para `wp-seo`).
+
 ## [1.18.0] - 2026-11-17
 
 ### Agregado

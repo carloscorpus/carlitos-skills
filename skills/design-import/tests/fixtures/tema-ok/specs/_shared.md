@@ -25,6 +25,12 @@
 |---|---|---|---|---|---|---|
 | producto | cpt | `categoria_producto` (jerárquica: Sillas, Mesas) | precio, galería | categoría, orden | `archive-producto.php`, `single-producto.php` | WhatsApp con "Hola, me interesa {producto}"; número en un campo global |
 
+## SEO
+
+- **Tipo de negocio:** `FurnitureStore`
+- **Datos del negocio:** `opciones_contacto`
+- **Zona:** Lima, PE
+
 ## Tokens
 
 | Token | Valor | Uso | Origen |

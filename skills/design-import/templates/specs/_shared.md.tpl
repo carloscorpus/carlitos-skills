@@ -56,6 +56,20 @@ Lo que se repite en todas las páginas (cabecera, menú, pie). Aquí solo se dec
 | Ubicación | Dónde se muestra | Enlaces del diseño |
 |---|---|---|
 
+## SEO
+
+Qué es el negocio, para los datos estructurados (los usa `wp-seo`). Lo responde el usuario una sola vez.
+
+- **Tipo de negocio:**
+- **Datos del negocio:** `opciones_contacto`
+- **Zona:**
+
+- `Tipo de negocio`: el tipo de schema.org más específico que sea cierto, entre comillas invertidas (`MedicalClinic`, `Dentist`, `LegalService`, `AccountingService`, `ProfessionalService`, `Restaurant`, `Store`, `EducationalOrganization`…); `Organization` si no hay un local que los clientes visiten.
+- `Datos del negocio`: el grupo de la página de opciones con teléfono, correo, dirección y horario (`specs/opciones.md`).
+- `Zona`: ciudad o región y el código del país de 2 letras (`Lima, PE`). Sirve para la dirección y para las búsquedas locales.
+- `Propiedades` (opcional): datos fijos del negocio, separados por `;`, con el valor entre comillas invertidas (por ejemplo, la especialidad de una clínica o el rango de precios).
+- `Sin indexar` (opcional): taxonomías que no van a Google aunque el diseño tenga su listado (por ejemplo, las categorías del blog), entre comillas invertidas.
+
 ## Tokens
 
 Van en `@theme` del CSS principal. Todo valor repetido del diseño se reemplaza por su token.
