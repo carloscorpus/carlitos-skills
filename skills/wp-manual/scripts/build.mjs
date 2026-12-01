@@ -4,11 +4,12 @@
 //
 // Uso (desde la raíz del tema):
 //   node build.mjs [--formato horizontal|vertical|ambos] [--target <tema>] [--out <carpeta>] [--env <archivo>]
-//                  [--playwright-from <carpeta>] [--html-only] [--force] [--juntar]
+//                  [--playwright-from <carpeta>] [--html-only] [--force] [--sin-juntar]
 //
 // Sin --formato usa MANUAL_FORMATO de .env.manual (o "ambos"). --html-only deja solo los .html (sin
 // navegador). Si check.mjs encuentra errores no genera el manual (sí el reporte), salvo --force.
-// --juntar pone en una hoja dos secciones cortas seguidas del mismo capítulo (solo horizontal).
+// En horizontal junta en una hoja 2, 3 o 4 secciones seguidas del mismo capítulo cuando todas se leen bien
+// (franjas); --sin-juntar deja una sección por hoja. --juntar se acepta por compatibilidad (ya es lo normal).
 // Al imprimir mide cada hoja: si una imagen pisa un texto o se sale de la hoja, lo informa en "solapes"
 // (y en salida/revision-<formato>.json, que check.mjs también lee).
 // Sale con JSON. Códigos: 0 ok, 1 uso o errores en los borradores, 5 falta playwright-core o el navegador.
@@ -39,6 +40,7 @@ try {
             'html-only': { type: 'boolean', default: false },
             force: { type: 'boolean', default: false },
             juntar: { type: 'boolean', default: false },
+            'sin-juntar': { type: 'boolean', default: false },
         },
     }));
 } catch (e) {
@@ -75,7 +77,7 @@ writeFileSync(reporteHtml, renderReporte({ datos, inventory, chapters, borradore
 const pendientes = [{ html: reporteHtml, pdf: join(P.salida, 'reporte.pdf'), css: false }];
 if (!errores || args.force) {
     for (const f of formatos) {
-        const { html, paginas } = renderManual({ formato: f, datos, inventory, chapters, borradores, mapa, capturas: P.capturas, juntar: args.juntar });
+        const { html, paginas } = renderManual({ formato: f, datos, inventory, chapters, borradores, mapa, capturas: P.capturas, juntar: !args['sin-juntar'] });
         const path = join(P.salida, `manual-${f}.html`);
         writeFileSync(path, html);
         rmSync(join(P.salida, `revision-${f}.json`), { force: true });

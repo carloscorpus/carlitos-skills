@@ -7,6 +7,9 @@ export const FRASE_IMAGEN = 'hasta 2000 px en el lado más largo';
 const IMAGEN = new Set(['image', 'gallery']);
 const RESALTADO = /\*[^*\s][^*]*\*|\|[^|\s][^|]*\|/; // *texto* o |texto| en el ejemplo del borrador
 const pendiente = (text) => !text || text.trim() === PENDIENTE;
+// El texto explica el resaltado: un ejemplo con *…* o |…| (sin contar las **negritas** del manual) y las
+// palabras de la explicación. «la barra de arriba» no cuenta.
+export const hablaDeResaltado = (text) => RESALTADO.test(String(text).replace(/\*\*/g, '')) && /asteriscos?|\|barras\||entre barras|barras verticales|resalt/i.test(text);
 
 // Revisa un capítulo: borrador contra el inventario y, si hay capturas, contra lo que se vio en el admin.
 // Devuelve { errors, warnings } con { file, message }.
@@ -36,7 +39,8 @@ export function checkChapter(chapter, borrador, file, mapa = null) {
                 if (!text.includes(FRASE_IMAGEN)) error(`${section.name} ${f.n} (imagen): usa "Recomendado: ${FRASE_IMAGEN}, horizontal" (o vertical, o cuadrada).`);
                 else if (/\d+\s*[×x]\s*\d+|m[ií]nimo\s+\d+\s*px/i.test(text)) error(`${section.name} ${f.n} (imagen): sin medidas fijas, solo la recomendación.`);
             }
-            if (f.highlight === false && RESALTADO.test(text) && /asterisco|barra/i.test(text)) error(`${section.name} ${f.n}: este campo no acepta resaltado (*asteriscos*, |barras|); su plantilla no usa el helper.`);
+            // Aviso y no error: el inventario lee el PHP de forma aproximada y puede no ver el helper.
+            if (f.highlight === false && hablaDeResaltado(text)) warn(`${section.name} ${f.n}: parece que este campo no acepta resaltado (*asteriscos*, |barras|): no se encontró el helper en su plantilla. Revísalo.`);
             if (f.highlight && !/asterisco|barra|resalt/i.test(text)) warn(`${section.name} ${f.n}: la plantilla resalta este texto; explica *asteriscos* y |barras|.`);
         }
         const known = new Set(fields.map((f) => f.n));

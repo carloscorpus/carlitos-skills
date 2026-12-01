@@ -29,6 +29,7 @@ export const SECCION_NATIVA = 'wordpress';
 
 function llegarDefault(chapter) {
     if (chapter.kind === 'sitio') return ['En el menú de la izquierda entra a **Apariencia**.', 'Elige **Menús** o **Personalizar**, según lo que quieras cambiar.'];
+    if (chapter.kind === 'opciones' && chapter.archive) return [`En el menú de la izquierda entra a **${chapter.where}**.`, `Aquí se editan los textos de la página **${chapter.archive.label}**.`];
     if (chapter.kind === 'opciones') return [`En el menú de la izquierda entra a **${chapter.where}**.`, 'Cada sección de la pantalla corresponde a una parte del sitio que se repite en todas las páginas.'];
     if (chapter.kind === 'contenido') {
         return [`En el menú de la izquierda entra a **${chapter.title}**.`, 'Para uno nuevo haz clic en **Añadir nuevo**; para cambiar uno existente, haz clic en su título.'];
@@ -61,6 +62,7 @@ export function skeleton(chapter, previous = null) {
         const prev = previous?.sections[name];
         lines.push('', `## Sección: ${name} · ${prev?.titulo || label}`, '', `- **Resumen:** ${prev?.resumen || (chapter.kind === 'sitio' ? RESUMEN_SITIO[name] : '') || PENDIENTE}`);
         if (prev?.web) lines.push(`- **Web:** ${prev.web}`);
+        if (prev?.webUrl) lines.push(`- **Web URL:** ${prev.webUrl}`);
         lines.push('');
         for (const f of fields) lines.push(`- **${f.n}** ${f.label}${f.required ? ' *' : ''} — ${keep(name, f.n)}`);
     };
@@ -97,6 +99,8 @@ export function parseBorrador(text) {
             titulo: (m[2] ?? '').trim(),
             resumen: meta('Resumen'),
             web: meta('Web'),
+            // Página donde se ve la sección, si no es la del capítulo: una URL o `perfil` (el primer elemento del listado).
+            webUrl: meta('Web URL'),
             // Solo capítulos extra (escritos a mano): de dónde sale la captura.
             admin: meta('Admin'),
             selector: meta('Selector'),

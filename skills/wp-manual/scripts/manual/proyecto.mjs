@@ -44,13 +44,26 @@ export function readEnv(path) {
     return values;
 }
 
+// MANUAL_URL es la dirección del sitio: sin /wp-admin, /wp-login.php ni la barra final (con /wp-admin el
+// login fallaba con un timeout poco claro). Devuelve { url, aviso }.
+export function normalizarUrl(raw) {
+    if (!raw) return { url: null, aviso: null };
+    const url = raw.trim().replace(/\/(wp-admin(\/.*)?|wp-login\.php.*)$/i, '').replace(/\/+$/, '');
+    const aviso = url !== raw.trim().replace(/\/+$/, '') ? `MANUAL_URL debe ser la dirección del sitio, sin /wp-admin ni /wp-login.php: se usa ${url}. Corrígelo en .env.manual.` : null;
+    return { url, aviso };
+}
+
 // Qué falta en .env.manual. Sin usuario o contraseña se puede seguir con el login a mano.
 export function envState(path) {
     const values = readEnv(path);
     if (!values) return { exists: false, filled: false, manualLogin: false, missing: ['MANUAL_URL', 'MANUAL_USER', 'MANUAL_PASS'] };
     const missing = ['MANUAL_URL', 'MANUAL_USER', 'MANUAL_PASS'].filter((k) => !values[k]);
     const formato = FORMATOS.includes(values.MANUAL_FORMATO) ? values.MANUAL_FORMATO : 'ambos';
-    return { exists: true, filled: missing.length === 0, manualLogin: Boolean(values.MANUAL_URL) && missing.length > 0, missing, url: values.MANUAL_URL || null, formato };
+    const { url, aviso } = normalizarUrl(values.MANUAL_URL);
+    return {
+        exists: true, filled: missing.length === 0, manualLogin: Boolean(values.MANUAL_URL) && missing.length > 0, missing, url, formato,
+        ...(aviso ? { urlAviso: aviso } : {}),
+    };
 }
 
 // Crea .env.manual vacío (nunca pisa uno existente).

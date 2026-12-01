@@ -55,6 +55,7 @@ if (!state.url && !dry) {
     }, null, 2));
     process.exit(4);
 }
+if (state.urlAviso) report.avisos = [state.urlAviso];
 report.login = state.filled ? 'automático (.env.manual)' : 'a mano en el navegador';
 report.formato = state.formato ?? 'ambos';
 
@@ -85,7 +86,8 @@ if (inventory.envios) {
     const path = P.borrador('extra-envios');
     const rel = relative(target, path).replace(/\\/g, '/');
     if (!existsSync(path)) {
-        if (!dry) { mkdirSync(dirname(path), { recursive: true }); writeFileSync(path, esqueletoEnvios(inventory.envios.postType)); }
+        const opciones = inventory.chapters.find((c) => c.kind === 'opciones' && !c.archive)?.where ?? '';
+        if (!dry) { mkdirSync(dirname(path), { recursive: true }); writeFileSync(path, esqueletoEnvios(inventory.envios.postType, { opciones, adjuntos: inventory.envios.adjuntos })); }
         report.created.push(rel);
     }
     report.propuestas = [`El tema guarda los envíos de wp-form (${inventory.envios.postType}): ${rel} trae el capítulo «Envíos de formularios». Pregunta si va en el manual; si no, pon "- **Incluir:** no".`];

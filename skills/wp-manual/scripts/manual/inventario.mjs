@@ -7,6 +7,7 @@ import { join, relative } from 'node:path';
 import { detectTheme } from '../lib/tema.mjs';
 import { hasSpecs, loadSpecs } from '../lib/specs.mjs';
 import { flatten, locationsOf, readAcfJson, sectionsOf } from './acf.mjs';
+import { camposConHelper, camposPorCodigo, resolverPieza, templateParts } from './php.mjs';
 
 const slug = (text) => String(text).normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 
@@ -68,23 +69,15 @@ function phpFiles(target) {
 
 // Campos que la plantilla imprime con el helper de resaltado (<prefijo>_highlight): por sección
 // (`home_hero` → Set('descripcion')). Solo esos campos aceptan *asteriscos* y |barras|.
-export function highlightMap(target, prefix) {
+// Sigue las variables (también las de un bucle: un texto partido en líneas) y las piezas que la sección llama
+// con get_template_part(…, $args), hasta 3 niveles.
+export function highlightMap(target, prefix, files = phpFiles(target).map((path) => ({ path, code: readFileSync(path, 'utf8') }))) {
     const map = new Map();
     if (!prefix) return map;
-    const call = new RegExp(`${prefix}_highlight\\s*\\(([\\s\\S]*?)(?:\\?>|;)`, 'g');
-    for (const path of phpFiles(target)) {
-        const code = readFileSync(path, 'utf8');
-        const groups = [...code.matchAll(/get_field\(\s*['"](\w+)['"]/g)].map((m) => m[1]);
+    for (const file of files) {
+        const groups = [...file.code.matchAll(/get_field\(\s*['"](\w+)['"]/g)].map((m) => m[1]);
         if (!groups.length) continue;
-        const keys = new Set();
-        const keysIn = (text) => [...text.matchAll(/\[\s*['"](\w+)['"]\s*\]/g)].map((m) => m[1]);
-        for (const [, args] of code.matchAll(call)) {
-            for (const key of keysIn(args)) keys.add(key);
-            // copam_theme_highlight($descripcion) con $descripcion = $hero['descripcion'] más arriba.
-            for (const [, variable] of args.matchAll(/\$(\w+)/g)) {
-                for (const [, value] of code.matchAll(new RegExp(`\\$${variable}\\s*=\\s*([^;]*);`, 'g'))) for (const key of keysIn(value)) keys.add(key);
-            }
-        }
+        const keys = camposConHelper(file, `${prefix}_highlight`, files);
         if (!keys.size) continue;
         for (const group of groups) {
             if (!map.has(group)) map.set(group, new Set());
@@ -94,36 +87,87 @@ export function highlightMap(target, prefix) {
     return map;
 }
 
+// Selector CSS de la etiqueta raíz de un trozo de plantilla: `#id`, luego un atributo data-, luego
+// `etiqueta.clase`. null si no tiene etiquetas o no se puede.
+const sinPhp = (code) => code.replace(/<\?(?:php|=)[\s\S]*?(?:\?>|$)/g, (m) => ' '.repeat(m.length));
+function raiz(code) {
+    const tag = /<([a-z][\w-]*)\b([^>]*)>/i.exec(sinPhp(code));
+    if (!tag) return null;
+    const [, name, attrs] = tag;
+    const attr = (re) => re.exec(attrs)?.[1];
+    const id = attr(/\bid\s*=\s*["']([\w-]+)["']/);
+    if (id) return `#${id}`;
+    const data = /\b(data-[\w-]+)(?:\s*=\s*["']([^"'<>]*)["'])?/.exec(attrs);
+    if (data) return data[2] !== undefined ? `${name}[${data[1]}="${data[2]}"]` : `${name}[${data[1]}]`;
+    const clase = attr(/\bclass\s*=\s*["']([^"']+)["']/)?.split(/\s+/).find((c) => /^[a-z][\w-]*$/i.test(c) && !/^(relative|flex|grid|block|container|mx-auto|w-full|py-|px-)/.test(c));
+    return clase ? `${name}.${clase}` : null;
+}
+
+// Selector de una sección que imprime una pieza: la etiqueta raíz de la pieza. (El `'id'` que se le pasa no
+// sirve: muchas piezas lo ponen en el título, no en la raíz.)
+function selectorDePieza(files, tp) {
+    const pieza = resolverPieza(files, tp.slug, tp.name);
+    return pieza ? raiz(pieza.code) : null;
+}
+
 // Selector CSS del elemento raíz de una sección en la web, leído de su plantilla (el PHP que llama
-// get_field('<sección>')): `#id`, luego un atributo data-, luego `etiqueta.clase`. null si no se puede.
+// get_field('<sección>')). En la pieza de una sección, su etiqueta raíz (o, si no tiene, la pieza que llama).
+// En una plantilla de primer nivel (con get_header o <main>, como home.php) cuenta lo que viene después del
+// get_field: la primera etiqueta o, si antes llama a una pieza, esa pieza. null si no se puede.
 // Así la referencia web no depende de la posición de la sección dentro de <main>.
 export function selectorDePlantilla(files, sectionName) {
     const llamada = new RegExp(`get_field\\(\\s*['"]${sectionName}['"]`);
     for (const { code } of files) {
-        if (!llamada.test(code)) continue;
-        const html = code.replace(/<\?(?:php|=)[\s\S]*?(?:\?>|$)/g, ' ');
-        const tag = /<([a-z][\w-]*)\b([^>]*)>/i.exec(html);
-        if (!tag) continue;
-        const [, name, attrs] = tag;
-        const attr = (re) => re.exec(attrs)?.[1];
-        const id = attr(/\bid\s*=\s*["']([\w-]+)["']/);
-        if (id) return `#${id}`;
-        const data = /\b(data-[\w-]+)(?:\s*=\s*["']([^"'<>]*)["'])?/.exec(attrs);
-        if (data) return data[2] !== undefined ? `${name}[${data[1]}="${data[2]}"]` : `${name}[${data[1]}]`;
-        const clase = attr(/\bclass\s*=\s*["']([^"']+)["']/)?.split(/\s+/).find((c) => /^[a-z][\w-]*$/i.test(c) && !/^(relative|flex|grid|block|container|mx-auto|w-full|py-|px-)/.test(c));
-        if (clase) return `${name}.${clase}`;
+        const pos = code.search(llamada);
+        if (pos < 0) continue;
+        if (/\bget_header\s*\(|<main\b/.test(code)) {
+            const despues = `<?php ${code.slice(pos)}`;
+            const tagAt = sinPhp(despues).search(/<[a-z][\w-]*\b/i);
+            const tp = templateParts(despues).find((t) => tagAt < 0 || t.index < tagAt);
+            const sel = tp ? selectorDePieza(files, tp) : raiz(despues);
+            if (sel) return sel;
+            continue;
+        }
+        const tp = templateParts(code.slice(pos))[0];
+        const sel = raiz(code) ?? (tp ? selectorDePieza(files, tp) : null);
+        if (sel) return sel;
     }
     return null;
 }
 
 // Envíos guardados de wp-form (inc/forms-entries.php): el tipo de contenido donde se guardan, o null.
+// `adjuntos`: algún formulario del tema tiene un campo de archivo.
 export function detectarEnvios(files) {
     for (const { code } of files) {
         if (!/register_post_type\(\s*\w+_ENTRY_TYPE/.test(code)) continue;
         const type = /const\s+\w+_ENTRY_TYPE\s*=\s*['"]([\w-]+)['"]/.exec(code)?.[1] ?? /define\(\s*['"]\w+_ENTRY_TYPE['"]\s*,\s*['"]([\w-]+)['"]/.exec(code)?.[1];
-        if (type) return { postType: type };
+        const adjuntos = files.some((f) => /form/i.test(f.path ?? '') && /type\s*=\s*["']file["']|['"]type['"]\s*=>\s*['"]file['"]/.test(f.code));
+        if (type) return { postType: type, adjuntos };
     }
     return null;
+}
+
+// Una página de opciones de un listado (Archivo de post, Archivo de especialista): cuelga del menú de un tipo
+// de contenido (`edit.php?post_type=X`) o su slug dice «archivo». Sus textos se ven en ese listado, no en
+// todas las páginas. Devuelve { postType, page, label } (postType null si no se reconoce) o null.
+const ENTRADAS = ['post', 'posts', 'entrada', 'entradas', 'blog', 'articulo', 'articulos'];
+export function archivoDeOpciones(page, postTypes, pages) {
+    let type;
+    const m = /^edit\.php(?:\?post_type=([\w-]+))?$/.exec(page.parent_slug ?? '');
+    if (m) type = m[1] ?? 'post';
+    else if (/archivo/i.test(page.menu_slug ?? '')) {
+        const x = slug(page.menu_slug).replace(/^.*?archivo-(?:de-)?(?:(?:los|las|la|el)-)?/, '');
+        const t = postTypes.find((p) => [p.post_type, slug(p.labels?.name ?? ''), slug(p.labels?.singular_name ?? ''), slug(p.title ?? '')].includes(x));
+        type = t?.post_type ?? (ENTRADAS.includes(x) ? 'post' : null);
+    } else return null;
+    const postsPage = type === 'post' ? pages.find((p) => p.posts) ?? null : null;
+    const t = postTypes.find((p) => p.post_type === type);
+    const label = type === 'post' ? (postsPage?.title || 'Entradas') : (t?.labels?.name || t?.title || page.menu_title || page.page_title);
+    return {
+        postType: type,
+        page: postsPage ? { key: postsPage.key, slug: postsPage.slug, title: postsPage.title, front: postsPage.front } : null,
+        label,
+    };
 }
 
 // Capítulos del manual y lo que queda sin cubrir.
@@ -131,8 +175,8 @@ export function buildInventory(target) {
     const theme = detectTheme(target);
     const acf = readAcfJson(join(target, 'acf-json'));
     const { pages, source } = readPages(target);
-    const highlights = highlightMap(target, theme.prefix);
     const files = phpFiles(target).map((path) => ({ path, code: readFileSync(path, 'utf8') }));
+    const highlights = highlightMap(target, theme.prefix, files);
     const chapters = [];
     const uncovered = [];
 
@@ -164,9 +208,10 @@ export function buildInventory(target) {
         if (rule.param === 'options_page') {
             const page = optionsBySlug.get(rule.value) ?? { menu_slug: rule.value, page_title: group.title, menu_title: group.title };
             if (empty) continue;
+            const archive = archivoDeOpciones(page, acf.postTypes, pages);
             chapters.push(chapterOf({
                 id: `opciones-${rule.value}`, kind: 'opciones', title: page.page_title || group.title,
-                where: menuPath(page), admin: { options: rule.value }, pages: [],
+                where: menuPath(page), admin: { options: rule.value }, pages: [], ...(archive ? { archive } : {}),
             }, group));
         } else if (['page_type', 'page_template', 'page'].includes(rule.param)) {
             let using = [];
@@ -210,6 +255,13 @@ export function buildInventory(target) {
     }
     for (const page of pages) {
         if (!pagesUsed.has(page.key)) uncovered.push({ kind: 'página', name: page.title, reason: 'Ningún grupo de campos de ACF apunta a esta página.' });
+    }
+    // Campos que el tema agrega por código: no salen en ningún capítulo (no están en acf-json).
+    for (const c of camposPorCodigo(files)) {
+        uncovered.push({
+            kind: c.group ? 'grupo por código' : 'campo por código', name: c.name,
+            reason: `Se agrega por código en ${relativeTo(target, c.file)} (no está en acf-json): no sale en el borrador; si el cliente lo edita, escríbelo a mano en la sección donde aparece.`,
+        });
     }
 
     // Menús y logo: solo si el tema registra menús o el logo personalizado.

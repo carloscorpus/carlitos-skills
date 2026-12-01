@@ -2,6 +2,11 @@
 
 Cambios del plugin completo. El detalle de cada skill está en `skills/<skill>/CHANGELOG.md`.
 
+## [1.45.0] - 2026-12-01
+
+### Cambiado
+- `wp-manual` 1.2.0: en horizontal junta de 2 a 4 secciones por hoja (por defecto; `--sin-juntar` lo apaga); la web de las opciones de un listado sale de ese listado y `- **Web URL:**` permite otra página por sección; capturas del admin compactas (Campos de WordPress, editores y listas); recordatorio «Guardar cambios» en las opciones; resaltado seguido por piezas y bucles, y como aviso en vez de error; campos agregados por código en «Sin cubrir»; `MANUAL_URL` con `/wp-admin` se limpia. Detalle en `skills/wp-manual/CHANGELOG.md`.
+
 ## [1.44.0] - 2026-11-29
 
 ### Agregado

@@ -2,7 +2,7 @@
 name: wp-manual
 description: 'Generate the client''s administration manual (PDF) of a WordPress theme whose content is managed with ACF Pro: login, general rules, site options, every page with its numbered fields (1, 2… 7.1, 2.5.1), posts and custom post types, menus and logo. Reads acf-json/ and the design-import/wp-acf specs, Claude drafts the texts in specs/manual/ for the user to review, then it takes read-only screenshots of the local site (admin with numbered fields + the web section as reference) and builds the PDF in landscape (16:9), portrait (A4) or both, plus a separate simple coverage report for the team. Use when the user asks for "manual", "manual de usuario", "manual del cliente", "manual de administración", "manual del admin", "documenta el admin", "cómo se administra la web", or at the end of a project after wp-acf.'
 metadata:
-  version: "1.1.0"
+  version: "1.2.0"
 ---
 
 # wp-manual
@@ -33,7 +33,7 @@ Every script runs from the theme root (`<skill>` = this skill's folder), prints 
 3. **Write the drafts (Claude).** Replace every `PENDIENTE` following [references/redaccion.md](references/redaccion.md): the section summary, the steps of "Cómo llegar" when needed, and one short sentence per number. Read the page spec (`specs/<page>.md`: behavior, what is automatic), the template of each section and the field type. Rules that `check.mjs` enforces:
    - never a number of characters;
    - images and galleries: `Recomendado: hasta 2000 px en el lado más largo, horizontal.` (or `vertical`, `cuadrada`), no fixed sizes;
-   - `*asteriscos*` / `|barras|` only in the fields marked with highlight (the template prints them with `<prefix>_highlight`), and always explained there;
+   - `*asteriscos*` / `|barras|` only in the fields marked with highlight (the template prints them with `<prefix>_highlight`, also through a template part's `$args` or a loop), and always explained there. The detection reads the PHP approximately, so a mismatch is a warning: check the template before changing the text;
    - say what fills itself (lists of posts, counters) and what happens when an optional field is empty.
 
    - do not repeat on every chapter that the breadcrumbs are fixed or that header and footer are edited in the options page: Reglas generales already says it once.
@@ -44,12 +44,14 @@ Every script runs from the theme root (`<skill>` = this skill's folder), prints 
 
 5. **Screenshots.** `node <skill>/scripts/capture.mjs [--playwright-from <folder>]` (optionally `--chapter <id>`). Read-only. It numbers the fields on the admin screenshot like the draft, collapses extra rows of every list, hides the grey help text, and captures the web reference of each section (at most one screen, with animations off and sticky or hidden elements shown). Captchas get an empty answer; other third parties can be blocked with `--bloquear <part-of-url,…>`. Read the exit JSON `avisos`:
    - a web section not found, or the same element as another section: add `- **Web:** <css selector>` to that section in the draft and capture that chapter again (`--chapter <id>`);
+   - a section that shows on another page (e.g. a banner on every profile, edited in «Archivo de especialista»): add `- **Web URL:** perfil` (first published item of the listing) or `- **Web URL:** <url or path>`;
+   - an options page of a listing (Archivo de post…) whose listing page was not found: add `- **Web URL:**` to its sections;
    - a flat screenshot (one color) that stayed flat after the automatic retry: capture that chapter again;
    - `extra-envios` cannot see «Envíos»: only administrators can; run `--chapter extra-envios` with an administrator in `.env.manual`, or put your own images with `- **Captura:**`.
 
-6. **Check.** `node <skill>/scripts/check.mjs`. Errors: missing texts, characters, image wording, highlight where the template does not use it, flat screenshots, and images over the text measured by the last `build.mjs`. Warnings: numbers that the screenshot does not show (a list with no rows), sections that no longer exist, the same note repeated in 3 chapters or more, what is not covered. Fix the drafts and run it again.
+6. **Check.** `node <skill>/scripts/check.mjs`. Errors: missing texts, characters, image wording, flat screenshots, and images over the text measured by the last `build.mjs`. Warnings: highlight explained where the template seems not to use it (or not explained where it does), numbers that the screenshot does not show (a list with no rows), sections that no longer exist, the same note repeated in 3 chapters or more, what is not covered (including ACF fields added by code with `acf_add_local_field`: write them by hand in the section where they appear). Fix the drafts and run it again.
 
-7. **Build.** `node <skill>/scripts/build.mjs [--formato horizontal|vertical|ambos] [--juntar]` (default: `MANUAL_FORMATO` of `.env.manual`, else both). `--juntar` puts two short consecutive sections of a chapter on one page when both stay readable (horizontal only; fewer pages). With errors it only writes the report (use `--force` only if the user asks). The exit JSON lists `solapes` (an image over the text or out of the page): there should be none. Look at a few pages of the PDF before handing it over.
+7. **Build.** `node <skill>/scripts/build.mjs [--formato horizontal|vertical|ambos] [--sin-juntar]` (default: `MANUAL_FORMATO` of `.env.manual`, else both). In horizontal it puts 2 to 4 short consecutive sections of a chapter on one page, in bands, when all stay readable (fewer pages); `--sin-juntar` keeps one section per page. `salida/revision-horizontal.json` lists the joined pages and the minimum height of each band (`medidas`). With errors it only writes the report (use `--force` only if the user asks). The exit JSON lists `solapes` (an image over the text or out of the page): there should be none. Look at a few pages of the PDF before handing it over.
 
 8. **Close.** Give the user the PDF paths and a short summary of `reporte.pdf` (what was not covered and why). **Remind them to delete `.env.manual`.** Do not commit the generated PDFs unless the user asks.
 
