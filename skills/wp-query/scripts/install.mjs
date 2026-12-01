@@ -76,6 +76,8 @@ const entry = resolveEntry();
 const version = skillVersion(skillDir);
 // Motores hasta 1.2.2 responden el JSON a la URL normal del listado con solo el encabezado X-WP-Query: 1.
 const HEADER_ONLY_FIXED = '1.2.3';
+// Motores hasta 1.2.3 reescriben en los enlaces de la paginación una clave que contenga "_wpq" sin escaparla (XSS reflejado).
+const XSS_FIXED = '1.2.4';
 const olderThan = (v, ref) => {
     const a = v.split('.').map(Number);
     const b = ref.split('.').map(Number);
@@ -107,6 +109,9 @@ if (args.check) {
     }
     if (wiring.engine && installed && olderThan(installed, HEADER_ONLY_FIXED)) {
         hints.push(`Urgente: el motor ${installed} responde el JSON a la URL normal del listado si el pedido trae solo el encabezado X-WP-Query (una caché podía servirlo a todas las visitas). Actualiza a ${HEADER_ONLY_FIXED} o posterior: --overwrite ${ENGINE},${ENGINE_JS}, pnpm build, publicar y vaciar la caché.`);
+    }
+    if (wiring.engine && installed && olderThan(installed, XSS_FIXED)) {
+        hints.push(`Urgente (seguridad): el motor ${installed} deja pasar código en los enlaces de la paginación con una URL armada (XSS reflejado). Actualiza a ${XSS_FIXED} o posterior: --overwrite ${ENGINE},${ENGINE_JS}, pnpm build y publicar.`);
     }
     console.log(JSON.stringify({ ok: missing.length === 0, check: true, entry, engineVersion: { installed, js: installedJs, available: version }, wiring, missing, hints }, null, 2));
     process.exit(missing.length ? 4 : 0);

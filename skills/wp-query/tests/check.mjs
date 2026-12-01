@@ -247,6 +247,10 @@ try {
         assert.match(partial, /array_map\('demo_query_clean_html', demo_query_zones\(/, 'las zonas salen sin el parámetro');
         assert.match(motor, /add_filter\('get_pagenum_link', 'demo_query_clean_url'\);/);
         assert.match(motor, /add_filter\('paginate_links', 'demo_query_clean_url'\);/);
+        // Seguridad (1.2.4): la limpieza mira la clave exacta y reescribe con esc_url().
+        assert.ok(!/strpos\(\$url, demo_query_param\(\)\)/.test(motor), 'clean_url no se activa con strpos');
+        assert.ok(!/remove_query_arg\(demo_query_param\(\)/.test(motor), 'clean_url no decodifica las claves con remove_query_arg');
+        assert.match(motor, /\. esc_url\(\$clean\) \./, 'clean_html escribe el href con esc_url()');
         const queryJs = readFileSync(join(dir, 'src/js/modules/query.js'), 'utf8');
         assert.match(queryJs, /fetch\(partialUrl\(url\), \{[\s\S]*?cache: 'no-store',/, 'el JS pide la URL con _wpq y sin caché del navegador');
         assert.match(readFileSync(join(dir, 'CLAUDE.md'), 'utf8'), /_wpq=1/, 'el bloque de CLAUDE.md explica el parámetro');
@@ -298,6 +302,16 @@ try {
         const estado = run('status.mjs', ['--target', viejo]);
         assert.equal(estado.json.engine.headerOnlyPartial, true);
         assert.match(estado.json.next.join(' '), /Urgente: actualizar el motor 1\.2\.2/);
+
+        // Un motor 1.2.3 (XSS reflejado en la paginación): install --check y status avisan como urgente de seguridad.
+        writeFileSync(join(viejo, 'inc/query/motor.php'), readFileSync(join(viejo, 'inc/query/motor.php'), 'utf8').replace('Versión del motor: 1.2.2', 'Versión del motor: 1.2.3'));
+        const hints123 = run('install.mjs', ['--target', viejo, '--check']).json.hints.join(' ');
+        assert.match(hints123, /Urgente \(seguridad\): el motor 1\.2\.3[\s\S]*XSS/);
+        assert.ok(!/X-WP-Query/.test(hints123), 'un motor 1.2.3 ya no avisa del encabezado');
+        const estado123 = run('status.mjs', ['--target', viejo]);
+        assert.equal(estado123.json.engine.headerOnlyPartial, false);
+        assert.equal(estado123.json.engine.xssPagination, true);
+        assert.match(estado123.json.next.join(' '), /Urgente \(seguridad\): actualizar el motor 1\.2\.3/);
     });
 
     await test('install: copia el JS y lo importa una sola vez en el JS principal de Vite', () => {

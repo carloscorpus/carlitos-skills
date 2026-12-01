@@ -15,14 +15,31 @@ function add_filter(...$args) {}
 function get_theme_file_path($path = '') { return sys_get_temp_dir() . '/wp-query-sin-definiciones/' . ltrim($path, '/'); }
 function wp_unslash($value) { return is_string($value) ? stripslashes($value) : $value; }
 function sanitize_text_field($value) { return trim(preg_replace('/[\r\n\t ]+/', ' ', strip_tags((string) $value))); }
-// Como el de WordPress para una clave: quita el parámetro y el "?" que sobre, conserva el resto y el ancla.
+// Como el de WordPress para una clave: quita el parámetro y el "?" que sobre, conserva el resto y el ancla. Igual
+// que WordPress (wp_parse_str + build_query), decodifica cada clave una vez y la vuelve a escribir sin codificar.
 function remove_query_arg($key, $url) {
     [$url, $frag] = array_pad(explode('#', $url, 2), 2, null);
     [$base, $query] = array_pad(explode('?', $url, 2), 2, '');
-    $parts = array_values(array_filter($query === '' ? [] : explode('&', $query), function ($pair) use ($key) {
-        return explode('=', $pair, 2)[0] !== $key;
-    }));
+    $parts = [];
+    foreach ($query === '' ? [] : explode('&', $query) as $pair) {
+        $kv = explode('=', $pair, 2);
+        $name = urldecode($kv[0]);
+        if ($name !== $key) {
+            $parts[] = $name . (isset($kv[1]) ? '=' . $kv[1] : '');
+        }
+    }
     return $base . ($parts ? '?' . implode('&', $parts) : '') . ($frag !== null ? '#' . $frag : '');
+}
+// Como el de WordPress para mostrar en HTML: sin caracteres fuera de la lista (comillas, espacios, tabuladores), & y '
+// como entidades.
+function esc_url($url) {
+    if ($url === '') {
+        return '';
+    }
+    $url = str_replace(' ', '%20', ltrim((string) $url));
+    $url = preg_replace('|[^a-z0-9-~+_.?#=!&;,/:%@$\|*\'()\[\]\x80-\xff]|i', '', $url);
+    $url = str_replace(['&#038;', '&amp;'], '&', $url);
+    return str_replace(['&', "'"], ['&#038;', '&#039;'], $url);
 }
 
 [, $motorFile, $productoFile, $postFile] = $argv;
@@ -147,6 +164,36 @@ check('HTML de una zona sin el parámetro', demo_query_clean_html($zona),
     '<nav><a class="page-numbers" href="https://demo.test/productos/page/2/?categoria=sillas">2</a>'
     . "<a href='/productos/?q=x'>x</a><form action=\"/productos/\"></form><a href=\"/otra/\">o</a></nav>");
 check('HTML con varios parámetros conserva el &#038;', demo_query_clean_html('<a href="/p/?a=1&#038;_wpq=1&#038;b=2">p</a>'), '<a href="/p/?a=1&#038;b=2">p</a>');
+check('URL con el parámetro codificado (%5Fwpq)', demo_query_clean_url('/p/?a=1&%5Fwpq=1'), '/p/?a=1');
+
+// ---------- Seguridad: claves que contienen "_wpq" (XSS reflejado, 1.2.4) ----------
+
+$evil = "x_wpq\"\tonmouseover=alert(1)\ty";
+$encode = function (string $s, int $times) {
+    for ($i = 0; $i < $times; $i++) {
+        $s = rawurlencode($s);
+    }
+    return $s;
+};
+// Sin el _wpq real no se toca nada.
+check('clave x_wpq sin _wpq: URL sin cambios', demo_query_clean_url('/p/?x_wpq=1&q=a'), '/p/?x_wpq=1&q=a');
+check('clave x_wpq sin _wpq: HTML sin cambios', demo_query_clean_html('<a href="/p/?x_wpq=1&#038;q=a">2</a>'), '<a href="/p/?x_wpq=1&#038;q=a">2</a>');
+$unaVez = '/p/?' . $encode($evil, 1) . '=1&#038;_wpq=1';
+check('clave maliciosa codificada sin _wpq: HTML sin cambios', demo_query_clean_html('<a href="/p/?' . $encode($evil, 1) . '=1">2</a>'), '<a href="/p/?' . $encode($evil, 1) . '=1">2</a>');
+// Con el _wpq real: se quita y el href sale con esc_url, sin comillas crudas ni espacios.
+$salida = demo_query_clean_html('<a href="' . $unaVez . '">2</a>');
+$limpia = demo_query_clean_url(str_replace('&#038;', '&', $unaVez));
+check('clave maliciosa + _wpq: href igual a esc_url de la URL limpia', $salida, '<a href="' . esc_url($limpia) . '">2</a>');
+check('clave maliciosa + _wpq: sin comillas, espacios ni tabuladores en el href', preg_match('/^<a href="[^"\s\']*">2<\/a>$/', $salida), 1);
+check('clave maliciosa + _wpq: la URL limpia no decodifica la clave', strpos($limpia, '"'), false);
+// La paginación pasa la URL por varios filtros: la clave no se decodifica en ninguna pasada.
+$url = '/p/?' . $encode($evil, 9) . '=1&_wpq=1';
+for ($i = 0; $i < 9; $i++) {
+    $url = demo_query_clean_url($url);
+}
+check('varias pasadas de clean_url: quita solo _wpq y deja la clave igual', $url, '/p/?' . $encode($evil, 9) . '=1');
+$salida = demo_query_clean_html('<a href="' . str_replace('&', '&#038;', $url) . '&#038;_wpq=1">2</a>');
+check('varias pasadas + clean_html: sin comillas, espacios ni tabuladores', preg_match('/^<a href="[^"\s\']*">2<\/a>$/', $salida), 1);
 
 // ---------- Zonas de la respuesta parcial ----------
 
