@@ -60,7 +60,7 @@ const chapters = candidatos.filter((c) => !omitidos.includes(c.id));
 mkdirSync(P.capturas, { recursive: true });
 const shot = (name) => join(P.capturas, name);
 const mapa = existsSync(P.mapa) ? JSON.parse(readFileSync(P.mapa, 'utf8')) : { comunes: {}, capitulos: {} };
-const avisos = [];
+const avisos = state.urlAviso ? [state.urlAviso] : [];
 
 const VIEWPORT = { width: 1440, height: 900 };
 const PANTALLA = 900; // alto máximo de la referencia web
@@ -74,9 +74,21 @@ const ADMIN_CSS = `
     .acf-image-uploader .image-wrap img { max-height:110px !important; width:auto !important; }
     .acf-field > .acf-label > .description { display:none !important; }
     .acf-field { padding-top:10px !important; padding-bottom:10px !important; }
+    /* Editores de texto (WYSIWYG) de ACF bajos: un texto largo hacía la captura enorme. */
+    .acf-field-wysiwyg iframe, .acf-field-wysiwyg textarea.wp-editor-area { height:120px !important; min-height:0 !important; }
+    .nerd-mas td { padding:8px 12px !important; font:500 13px/1.3 system-ui; color:#646970; background:#f6f7f7; }
     .nerd-num { display:inline-grid; place-items:center; min-width:22px; height:22px; padding:0 6px; margin-right:8px;
         border-radius:11px; background:#000; color:#fff; font:700 12px/1 system-ui; vertical-align:middle; }
     .nerd-num.-sub { background:#fff; color:#000; box-shadow: inset 0 0 0 2px #000; }
+`;
+// «Campos de WordPress» de un contenido: fuera ACF, Yoast y las cajas que no son de WordPress; editor bajo.
+const NATIVOS_CSS = `
+    .acf-postbox, #wpseo_meta, #advanced-sortables { display:none !important; }
+    #normal-sortables > .postbox${NATIVOS.map((n) => `:not(${n.selector})`).join('')} { display:none !important; }
+    /* Columna derecha: Publicar y las cajas numeradas (W4…W6); las taxonomías propias la hacían altísima. */
+    #side-sortables > .postbox:not(#submitdiv)${NATIVOS.map((n) => `:not(${n.selector})`).join('')} { display:none !important; }
+    #postdivrich iframe, #postdivrich textarea.wp-editor-area { height:220px !important; min-height:0 !important; }
+    #postdivrich #post-status-info { display:none !important; }
 `;
 // En la web: nada se mueve durante la captura.
 const WEB_CSS = '*, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }';
@@ -183,6 +195,8 @@ async function numerar(page, rootSelector) {
             s.textContent = text;
             l.prepend(s);
         };
+        // El editor de TinyMCE fija su alto por JS: se vuelve a bajar.
+        root.querySelectorAll('.acf-field-wysiwyg iframe').forEach((f) => { f.style.height = '120px'; });
         const vistos = [];
         const walk = (fields, prefix) => {
             let i = 0;
@@ -195,7 +209,14 @@ async function numerar(page, rootSelector) {
                 const type = field.dataset.type;
                 if (type === 'repeater') {
                     const rows = [...field.querySelectorAll(':scope > .acf-input > .acf-repeater > table > tbody > .acf-row:not(.acf-clone)')];
-                    rows.forEach((row, r) => { if (r > 0) row.classList.add('-collapsed'); });
+                    // Fila 1 abierta y la 2 cerrada; el resto se oculta y queda una línea «+ N filas más».
+                    rows.forEach((row, r) => { if (r > 0) row.classList.add('-collapsed'); if (r > 1) row.style.display = 'none'; });
+                    if (rows.length > 2 && !rows[1].nextElementSibling?.classList.contains('nerd-mas')) {
+                        const mas = document.createElement('tr');
+                        mas.className = 'nerd-mas';
+                        mas.innerHTML = `<td colspan="99">+ ${rows.length - 2} ${rows.length - 2 === 1 ? 'fila más' : 'filas más'}</td>`;
+                        rows[1].after(mas);
+                    }
                     const first = rows[0]?.querySelector(':scope > .acf-fields');
                     if (first) walk(first, n);
                 } else if (type === 'group') {
@@ -254,15 +275,20 @@ function prepararElemento({ sel, seccion }) {
     return { repetido };
 }
 
+// Con un margen arriba y abajo: los títulos grandes sobresalen de su caja y salían cortados.
+const MARGEN_WEB = 40;
 async function fotoWeb(page, locator, file) {
     await locator.evaluate((el) => window.nerdMostrar(el));
-    const box = await locator.evaluate((el) => {
+    const box = await locator.evaluate((el, pad) => {
         const r = el.getBoundingClientRect();
-        return { x: Math.max(0, r.left + scrollX), y: r.top + scrollY, width: Math.min(r.width, innerWidth), height: r.height };
-    });
+        const top = r.top + scrollY;
+        const y = Math.max(0, top - pad);
+        return { x: Math.max(0, r.left + scrollX), y, width: Math.min(r.width, innerWidth), height: r.height, arriba: top - y };
+    }, MARGEN_WEB);
     if (box.height < 20) return false;
-    if (box.height <= PANTALLA) await locator.screenshot({ path: shot(file), type: 'jpeg', quality: 82 });
-    else await page.screenshot({ path: shot(file), type: 'jpeg', quality: 82, fullPage: true, clip: { ...box, height: PANTALLA } });
+    const { arriba, ...clip } = box;
+    clip.height = Math.min(PANTALLA, box.height + arriba + MARGEN_WEB); // con el margen, sin pasar de una pantalla
+    await page.screenshot({ path: shot(file), type: 'jpeg', quality: 82, fullPage: true, clip });
     return true;
 }
 
@@ -296,17 +322,56 @@ async function urlsDePagina(p) {
 }
 
 // Selectores a probar para la referencia web de una sección, en orden: el del borrador, el de la
-// plantilla (si en la página es uno solo) y la sección de <main> en esa posición.
+// plantilla (si en la página es uno solo) y la sección de <main> en esa posición. En una opción de listado
+// (Archivo de post) o con «Web URL» propia: el del borrador o el de la plantilla. En las demás opciones,
+// aviso / pie / header según el nombre de la sección.
 const OPCIONES_WEB = [[/aviso|anuncio|banner/i, '[data-aviso], .aviso, #aviso'], [/pie|footer/i, 'body > footer, footer'], [/encabezado|header|cabecera|menu/i, 'body > header, header']];
-async function selectorWeb(page, chapter, section, i, borrador) {
+async function selectorWeb(page, chapter, section, i, borrador, otraPagina = false) {
     const custom = borrador?.sections[section.name]?.web;
     if (custom) return custom;
+    if (otraPagina || chapter.archive) {
+        return section.webSelector && (await page.locator(section.webSelector).count().catch(() => 0)) >= 1 ? section.webSelector : null;
+    }
     if (chapter.kind === 'pagina') {
         if (section.webSelector && (await page.locator(section.webSelector).count().catch(() => 0)) === 1) return section.webSelector;
         return `[data-nerd-pos="${i}"]`;
     }
     if (chapter.kind === 'opciones') return OPCIONES_WEB.find(([re]) => re.test(`${section.name} ${section.label}`))?.[1] ?? null;
     return null;
+}
+
+// Página pública del listado de una opción de archivo: la página de entradas (para `post`) o el archivo del
+// tipo de contenido (`/?post_type=X`, WordPress lleva a su dirección). null si no se encuentra.
+async function urlDeArchivo(archive) {
+    if (archive.page) return (await urlsDePagina(archive.page)).link;
+    if (archive.postType === 'post') {
+        const list = await abrirAdmin('edit.php?post_type=page');
+        const href = await list.locator('#the-list tr').filter({ has: list.locator('.post-state', { hasText: /entradas|posts page/i }) })
+            .locator('.row-actions .view a').first().getAttribute('href', { timeout: 5000 }).catch(() => null);
+        await list.close();
+        return href;
+    }
+    if (!archive.postType) return null;
+    const page = await front.newPage();
+    await ir(page, `${site}/?post_type=${encodeURIComponent(archive.postType)}`);
+    const url = (await page.evaluate(() => document.body.classList.contains('error404')).catch(() => true)) ? null : page.url();
+    await page.close();
+    return url;
+}
+
+// Dirección de «- **Web URL:**»: una URL, una ruta del sitio o `perfil` / `primero` (el primer elemento
+// publicado del tipo de contenido del capítulo).
+async function urlPropia(valor, chapter) {
+    if (/^https?:\/\//i.test(valor)) return valor;
+    if (/^(perfil|primero)$/i.test(valor)) {
+        const type = chapter.archive?.postType ?? chapter.admin?.postType;
+        if (!type) return null;
+        const list = await abrirAdmin(type === 'post' ? 'edit.php?post_status=publish' : `edit.php?post_type=${type}&post_status=publish`);
+        const href = await list.locator('#the-list .row-actions .view a').first().getAttribute('href', { timeout: 5000 }).catch(() => null);
+        await list.close();
+        return href;
+    }
+    return `${site}/${valor.replace(/^\/+/, '')}`;
 }
 
 // Primer elemento de una lista del admin (para `#primero` en los capítulos extra).
@@ -371,6 +436,11 @@ for (const chapter of chapters) {
         if (!editUrl) { avisos.push(`${chapter.id}: no se encontró la pantalla de edición de "${first.title}".`); continue; }
     } else if (chapter.kind === 'opciones') {
         editUrl = `admin.php?page=${chapter.admin.options}`;
+        // Opción de un listado (Archivo de post): sus textos se ven en ese listado, no en la portada.
+        if (chapter.archive) {
+            webUrl = await urlDeArchivo(chapter.archive);
+            if (!webUrl) avisos.push(`${chapter.id}: no se encontró la página del listado «${chapter.archive.label}»; usa "- **Web URL:** <dirección>" en cada sección.`);
+        }
     } else if (chapter.kind === 'contenido') {
         const type = chapter.admin.postType;
         const list = await abrirAdmin(type === 'post' ? 'edit.php' : `edit.php?post_type=${type}`);
@@ -419,7 +489,13 @@ for (const chapter of chapters) {
             return vistos;
         }, NATIVOS);
         const file = `${chapter.id}-${SECCION_NATIVA}.png`;
+        // Solo las cajas de WordPress y el editor bajo: con un artículo largo la captura salía ilegible.
+        await page.addStyleTag({ content: NATIVOS_CSS }).then((h) => h.evaluate((el) => { el.id = 'nerd-nativos'; }));
+        await page.evaluate(() => document.querySelectorAll('#postdivrich iframe').forEach((f) => { f.style.height = '220px'; }));
+        await page.waitForTimeout(300);
         const r = await capturaAdmin(page, page.locator('#poststuff'), file);
+        // Las secciones de ACF de esta misma pantalla se capturan después: se quita el estilo.
+        await page.evaluate(() => { document.getElementById('nerd-nativos')?.remove(); document.querySelectorAll('#postdivrich iframe').forEach((f) => { f.style.height = ''; }); });
         out.secciones[SECCION_NATIVA] = { admin: file, web: null, numeros, ...(r.lisa ? { lisa: true } : {}) };
     }
 
@@ -436,25 +512,38 @@ for (const chapter of chapters) {
     await page.close();
 
     // Referencia web de cada sección (y de la entrada, en un contenido).
-    if (webUrl) {
-        const web = await abrirWeb(webUrl);
+    {
+        // Una pestaña por dirección: la del capítulo y las de «Web URL» de cada sección.
+        const pestanas = new Map();
+        const pestana = async (url) => {
+            if (!pestanas.has(url)) pestanas.set(url, await abrirWeb(url));
+            return pestanas.get(url);
+        };
         const usar = (name, r, selector) => {
             out.secciones[name].web = r.file;
             if (r.lisa) { out.secciones[name].webLisa = true; avisos.push(`${chapter.id} ${name}: la captura web salió lisa (${selector}); revisa la animación de la sección o usa otro "- **Web:**".`); }
             if (r.repetido) avisos.push(`${chapter.id} ${name}: la captura web es el mismo elemento que la sección "${r.repetido}" (${selector}); usa "- **Web:** <selector>" en el borrador.`);
         };
-        if (chapter.kind === 'contenido' && out.secciones[SECCION_NATIVA]) {
+        if (webUrl && chapter.kind === 'contenido' && out.secciones[SECCION_NATIVA]) {
             const selector = borrador?.sections[SECCION_NATIVA]?.web || 'main, article, body';
-            usar(SECCION_NATIVA, await capturaWeb(web, selector, `${chapter.id}-${SECCION_NATIVA}-web.jpg`, SECCION_NATIVA), selector);
+            usar(SECCION_NATIVA, await capturaWeb(await pestana(webUrl), selector, `${chapter.id}-${SECCION_NATIVA}-web.jpg`, SECCION_NATIVA), selector);
         }
         for (const [i, section] of chapter.sections.entries()) {
             if (!out.secciones[section.name]) continue;
-            const selector = await selectorWeb(web, chapter, section, i, borrador);
-            if (!selector) continue;
+            const propia = borrador?.sections[section.name]?.webUrl;
+            const url = propia ? await urlPropia(propia, chapter) : webUrl;
+            if (propia && !url) { avisos.push(`${chapter.id} ${section.name}: no se pudo abrir «Web URL: ${propia}» (¿el listado está vacío?).`); continue; }
+            if (!url) continue;
+            const web = await pestana(url);
+            const selector = await selectorWeb(web, chapter, section, i, borrador, Boolean(propia));
+            if (!selector) {
+                if (propia || chapter.archive) avisos.push(`${chapter.id} ${section.name}: no se encontró la sección en ${url}; usa "- **Web:** <selector>" en el borrador.`);
+                continue;
+            }
             usar(section.name, await capturaWeb(web, selector, `${chapter.id}-${section.name}-web.jpg`, section.name), selector);
             if (!out.secciones[section.name].web) avisos.push(`${chapter.id} ${section.name}: no se encontró la sección en la web (${selector}); usa "- **Web:** <selector>" en el borrador.`);
         }
-        await web.close();
+        for (const p of pestanas.values()) await p.close();
     }
 }
 

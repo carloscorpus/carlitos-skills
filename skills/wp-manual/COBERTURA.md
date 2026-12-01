@@ -41,7 +41,10 @@ Qué cubre el manual, qué cubre a medias y qué falta. Cada versión que cambia
 | ✅ | `.env.manual` creado vacío, en `.gitignore`, login a mano si falta usuario | 1.0.0 | |
 | ✅ | Formatos horizontal, vertical o ambos | 1.0.0 | |
 | ✅ | Imagen web debajo, junto al texto o al lado, sin pasar la columna | 1.1.0 | Horizontal. `build.mjs` mide los solapes de cada hoja. |
-| ✅ | Dos secciones cortas en una hoja (`--juntar`) | 1.1.0 | Solo horizontal; solo si las dos quedan legibles. |
+| ✅ | 2 a 4 secciones cortas en una hoja, en franjas (por defecto; `--sin-juntar` lo apaga) | 1.2.0 | Solo horizontal; solo si todas quedan legibles. Reparto con menos hojas. |
+| ✅ | Opciones de un listado (Archivo de post, de un tipo de contenido): web del listado | 1.2.0 | `- **Web URL:**` para una sección que se ve en otra página (`perfil` = primer elemento). |
+| ✅ | Capturas de admin compactas: «Campos de WordPress» solo con las cajas de WordPress, editores bajos y listas con 1 fila abierta, 1 cerrada y «+ N filas más» | 1.2.0 | |
+| 🟡 | Campos agregados por código (`acf_add_local_field`) | 1.2.0 | Se avisan en «Sin cubrir»; el texto se escribe a mano en el borrador. |
 | ✅ | Capturas lisas (un solo color): se repiten y `check.mjs` las marca | 1.1.0 | |
 | ✅ | `playwright-core` sin capa extra; captchas y terceros bloqueados | 1.1.0 | `--bloquear` / `MANUAL_BLOQUEAR`. |
 | ✅ | `reporte.pdf` aparte (para el equipo) | 1.0.0 | |

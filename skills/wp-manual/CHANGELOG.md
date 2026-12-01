@@ -2,6 +2,29 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). Versionado semántico por skill; la versión vive en `metadata.version` de `SKILL.md`.
 
+## [1.2.0] - 2026-12-01
+
+Lo aprendido en el manual de Lumenti, donde hicieron falta dos scripts propios del tema para envolver la skill. Con 1.2.0 sale el mismo manual sin ellos: 90 páginas, 14 hojas con secciones juntas y 0 solapes.
+
+### Agregado
+- **Juntar por defecto, de 2 a 4 secciones:** en horizontal, `build.mjs` junta en una hoja 2, 3 o 4 secciones seguidas del mismo capítulo, en franjas. Mide el alto mínimo de cada franja (el texto con su título entra; el admin queda de al menos max(380, la mitad de min(ancho, 940)) y la web de 300 px), apila la web más angosta que el admin si hace falta (k = 1 … 0,4) y reparte cada tramo con programación dinámica: menos hojas y, si empatan, la hoja más vacía lo más llena posible. Cada franja lleva el nombre de su sección (la cabecera de la hoja solo muestra los números). `--sin-juntar` lo apaga; `--juntar` se acepta igual. `revision-<formato>.json` trae el alto mínimo e ideal de cada franja (`medidas`).
+- **Opciones de un listado** (Archivo de post, Archivo de especialista: la opción cuelga del menú de un tipo de contenido o su slug dice «archivo»): «Así se ve en la web» se toma en la página de ese listado (página de entradas o archivo del tipo), con el selector de la plantilla de la sección, no del header del sitio. «Cómo llegar» dice «Aquí se editan los textos de la página **<listado>**».
+- **`- **Web URL:**`** en una sección del borrador: la página donde se ve, si no es la del capítulo (una URL, una ruta o `perfil` / `primero` = el primer elemento publicado del listado). Se conserva al regenerar.
+- **Campos agregados por código** (`acf_add_local_field`, `acf_add_local_field_group` fuera de `acf-json/`): aparecen en «Sin cubrir» (init, status, check y reporte) para escribirlos a mano en el borrador.
+- **`MANUAL_URL` con `/wp-admin` o `/wp-login.php`:** se limpia a la dirección del sitio y `init`, `status` y `capture` avisan (antes el login fallaba con un timeout poco claro).
+
+### Cambiado
+- **Botón según la pantalla:** en las páginas de opciones el recordatorio dice «Guardar cambios»; en páginas y contenidos, «Actualizar». La regla «Guardar los cambios» lo menciona si hay opciones, y «Lo que no se edita» nombra la opción general, no la de un listado.
+- **Diseño:** el recordatorio va sin cuadro, en gris (15 px, `#8a8a8a`); las capturas y «Sin captura» llevan un borde gris claro (1,5 px `#c8c8c8`). La línea negra queda para la cabecera de la hoja y entre franjas.
+- **`extra-envios.md` sin «Qué conviene saber»** (ocupaba una hoja sola): lo esencial va en la nota de «Cómo llegar» (quién ve el menú, qué hacer con «Correo no enviado» y dónde están los correos de los formularios, cómo borrar un envío). La frase de adjuntos solo sale si algún formulario tiene campo de archivo.
+- **«Así se ve en la web» con 40 px de margen** arriba y abajo (los títulos grandes sobresalen de su caja y salían cortados), sin pasar de una pantalla.
+
+### Corregido
+- **Falsos errores «este campo no acepta resaltado»** (40 en Lumenti, 0 ahora): el inventario sigue las variables (también las de un bucle, como un título partido en líneas), las piezas que la sección llama con `get_template_part(…, $args)` (aunque los args vengan en una variable; hasta 3 niveles) y los `$args` dentro de la pieza. Como sigue siendo una lectura aproximada del PHP, pasa de error a **aviso**: `build.mjs` ya no pide `--force`. «la barra de arriba» y las `**negritas**` ya no cuentan como resaltado.
+- **Selector web de una sección impresa por una pieza** desde una plantilla de primer nivel (`home.php` con `get_header` o `<main>`): se usa la etiqueta raíz de la pieza que viene después del `get_field`, no el `<main>` de la plantilla.
+- **«Campos de WordPress» ilegible con un artículo largo:** se ocultan ACF, Yoast, `#advanced-sortables` y las cajas que no son de WordPress (también las taxonomías propias de la columna derecha), y el editor baja a 220 px.
+- **Capturas de admin altísimas** (un repeater con un WYSIWYG largo: 1872 × 2372 en Lumenti): los editores WYSIWYG de ACF bajan a 120 px y cada lista muestra la fila 1 abierta, la 2 cerrada y una línea «+ N filas más».
+
 ## [1.1.0] - 2026-11-11
 
 Correcciones que salieron al hacer el manual de Copam con 1.0.0.

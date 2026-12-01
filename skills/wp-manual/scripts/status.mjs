@@ -50,6 +50,7 @@ const chapters = (acfJson ? allChapters(inventory, P.root) : []).map((c) => {
 
 const activos = chapters.filter((c) => c.incluido);
 const next = [];
+if (env.urlAviso) next.push(env.urlAviso);
 if (!acfJson) next.push('El tema no tiene acf-json/: el manual necesita los campos de ACF (wp-acf).');
 else if (!env.exists || !env.url) next.push('Correr init.mjs: crea .env.manual; la persona lo llena (MANUAL_URL del sitio local).');
 else if (chapters.some((c) => c.borrador === 'falta')) next.push('Correr init.mjs para crear los borradores que faltan.');

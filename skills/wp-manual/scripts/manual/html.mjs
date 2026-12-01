@@ -2,7 +2,8 @@
 // build.mjs con el navegador. Ver references/diseno.md.
 //
 // El reparto final de cada hoja se hace en el navegador, antes de imprimir (script `load`): tamaño de las
-// imágenes, hojas con dos secciones (--juntar), número de página, índice y revisión de solapes.
+// imágenes, hojas con 2 a 4 secciones en franjas (salvo --sin-juntar), número de página, índice y revisión de
+// solapes.
 
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -34,17 +35,20 @@ export const FORMATOS_PAGINA = { horizontal: { w: 1920, h: 1080 }, vertical: { w
 // Textos de las reglas generales (iguales en todos los proyectos) y la captura que acompaña a cada una.
 // Las reglas con captura solo salen si la captura existe; las `fija` salen siempre.
 const REGLAS = [
-    { id: 'actualizar', titulo: 'Guardar los cambios', texto: 'Nada se publica hasta que haces clic en <b>Actualizar</b>, en la caja «Publicar» de la derecha. Si cierras la pestaña antes, los cambios se pierden.' },
+    {
+        id: 'actualizar', titulo: 'Guardar los cambios',
+        texto: ({ conOpciones }) => `Nada se publica hasta que haces clic en <b>Actualizar</b>, en la caja «Publicar» de la derecha.${conOpciones ? ' En las páginas de opciones el botón se llama <b>Guardar cambios</b>.' : ''} Si cierras la pestaña antes, los cambios se pierden.`,
+    },
     { id: 'obligatorio', titulo: 'Campos obligatorios', texto: 'Los campos con <b>*</b> no pueden quedar vacíos. Si falta uno, la página no se guarda y el campo se marca en rojo con un aviso.' },
     { id: 'filas', titulo: 'Listas (filas)', texto: '<b>Añadir fila</b> agrega un elemento al final. Pasa el mouse sobre una fila: <b>+</b> agrega otra justo ahí y <b>−</b> la elimina. Para cambiar el orden, arrastra la fila desde su número.' },
     { id: 'imagen', titulo: 'Imágenes', texto: 'Pasa el mouse sobre la imagen: el <b>lápiz</b> la edita y la <b>X</b> la quita. Luego elige otra de la biblioteca o súbela. La web la recorta para que encaje, así que no hay medidas obligatorias. Recomendado: hasta 2000 px en el lado más largo.' },
     {
         id: 'fijo', fija: true, titulo: 'Lo que no se edita en cada página',
-        texto: (opciones) => `Las migas de pan (Inicio › …) se arman solas y no se editan.${opciones ? ` El encabezado y el pie de página son iguales en todo el sitio: se editan una sola vez en <b>${esc(opciones)}</b>.` : ''}`,
+        texto: ({ opciones }) => `Las migas de pan (Inicio › …) se arman solas y no se editan.${opciones ? ` El encabezado y el pie de página son iguales en todo el sitio: se editan una sola vez en <b>${esc(opciones)}</b>.` : ''}`,
     },
 ];
 
-export function renderManual({ formato, datos, inventory, chapters = inventory.chapters, borradores, mapa, capturas, juntar = false }) {
+export function renderManual({ formato, datos, inventory, chapters = inventory.chapters, borradores, mapa, capturas, juntar = true }) {
     const V = formato === 'vertical';
     const PAGE = FORMATOS_PAGINA[formato];
     const capPath = (file) => (file ? join(capturas, file) : null);
@@ -92,12 +96,15 @@ export function renderManual({ formato, datos, inventory, chapters = inventory.c
     const pagReglas = n + 2;
     indice.push(['Reglas generales', n + 1]);
     paginas.push(negra('Reglas<br>generales', ' data-reglas'));
-    const opciones = activos.find((c) => c.kind === 'opciones')?.where ?? '';
+    // El header y el pie se editan en la opción general (no en la de un listado, como «Archivo de post»).
+    const opciones = (activos.find((c) => c.kind === 'opciones' && !c.archive) ?? activos.find((c) => c.kind === 'opciones'))?.where ?? '';
+    const ctxReglas = { opciones, conOpciones: activos.some((c) => c.kind === 'opciones') };
     const reglas = REGLAS.filter((r) => r.fija || mapa.comunes?.[r.id]);
     paginas.push(`<section class="page">${pie('Reglas generales')}<h2>Lo que vale para todo el panel</h2>
-        <div class="reglas">${reglas.map((r, i) => `<div class="regla"><span class="badge">${i + 1}</span><div><h3>${r.titulo}</h3><p>${typeof r.texto === 'function' ? r.texto(opciones) : r.texto}</p>
+        <div class="reglas">${reglas.map((r, i) => `<div class="regla"><span class="badge">${i + 1}</span><div><h3>${r.titulo}</h3><p>${typeof r.texto === 'function' ? r.texto(ctxReglas) : r.texto}</p>
         ${r.fija ? '' : cap(mapa.comunes[r.id], V ? 1000 : 760, V ? 250 : 220)}</div></div>`).join('')}</div></section>`);
-    const recordatorio = `<p class="recuerda">Después de editar, haz clic en <b>Actualizar</b>. Reglas generales en la pág. <span class="pag-reglas">${pagReglas}</span>.</p>`;
+    // El botón de las páginas de opciones es «Guardar cambios»; el de páginas y contenidos, «Actualizar».
+    const recordatorio = (kind) => `<p class="recuerda">Después de editar, haz clic en <b>${kind === 'opciones' ? 'Guardar cambios' : 'Actualizar'}</b>. Reglas generales en la pág. <span class="pag-reglas">${pagReglas}</span>.</p>`;
 
     // Capítulos.
     for (const chapter of activos) {
@@ -110,7 +117,7 @@ export function renderManual({ formato, datos, inventory, chapters = inventory.c
         const compartida = chapter.shared ? `<p class="nota">Estas páginas usan las mismas secciones: ${chapter.pages.map((p) => `<b>${esc(p)}</b>`).join(', ')}.</p>` : '';
         paginas.push(`<section class="page">${pie(chapter.title)}${imagenYTexto(m.llegar, `<h2>Dónde se edita</h2>
             <ol class="pasos">${b.llegar.map((p) => `<li>${inline(p)}</li>`).join('')}</ol>${compartida}
-            ${b.nota ? `<p class="nota">${inline(b.nota)}</p>` : ''}${sinActualizar ? '' : recordatorio}`)}</section>`);
+            ${b.nota ? `<p class="nota">${inline(b.nota)}</p>` : ''}${sinActualizar ? '' : recordatorio(chapter.kind)}`)}</section>`);
 
         const sections = [...chapter.sections];
         if (chapter.kind === 'contenido') sections.unshift({ name: SECCION_NATIVA, label: 'Campos de WordPress', fields: NATIVOS.filter((x) => !m.secciones[SECCION_NATIVA] || m.secciones[SECCION_NATIVA].numeros.includes(x.n)).map((x) => ({ ...x, required: false })) });
@@ -127,7 +134,7 @@ export function renderManual({ formato, datos, inventory, chapters = inventory.c
                 <div><b>${esc(f.label)}</b>${f.required ? ' <span class="req">*</span>' : ''} — ${inline(bs.textos.get(f.n) ?? '')}</div></li>`).join('');
             const resumen = `<p class="resumen">${inline(bs.resumen)}</p>`;
             const campos = todos.length ? `<ol class="campos${V && todos.length > 7 ? ' -dos' : ''}${!V && todos.length > 10 ? ' -compacta' : ''}" ${V && todos.length > 7 ? `style="--filas:${Math.ceil(todos.length / 2)}"` : ''}>${lista}</ol>` : '';
-            const pieSeccion = sinActualizar ? '' : recordatorio;
+            const pieSeccion = sinActualizar ? '' : recordatorio(chapter.kind);
             // Un capítulo extra puede tener secciones sin captura (notas): hoja de solo texto.
             if (extra && !ms.admin) {
                 paginas.push(`<section class="page">${pie(nombre)}<div class="texto solo-texto"><h2>${esc(bs.titulo || section.label)}</h2>${resumen}${campos}</div></section>`);
@@ -190,8 +197,8 @@ function ajustarVertical() {
     }
 }
 
-// Horizontal: dónde va la imagen web en cada hoja de sección y, con `juntar`, dos secciones cortas
-// seguidas del mismo capítulo en una sola hoja (dos franjas). Las medidas son px CSS.
+// Horizontal: dónde va la imagen web en cada hoja de sección y, con `juntar` (por defecto), 2 a 4 secciones
+// seguidas del mismo capítulo en una sola hoja (franjas). Las medidas son px CSS.
 function ajustarHorizontal(opts, log) {
     const INNER_H = 880; // alto útil de la hoja (1080 − 110 − 90)
     const LBL = 27; // rótulo «Dónde se edita» + margen
@@ -250,74 +257,161 @@ function ajustarHorizontal(opts, log) {
         setW(web, Math.max(0, Math.min(v.w, COL - GAP - awLegible, ((INNER_H - LBL) * v.w) / v.h)));
     }
 
-    // Una sección como franja de una hoja doble (alto dado): lado a lado o apiladas, lo que deje más grande.
-    function franja(s, alto) {
-        const div = document.createElement('div');
-        div.className = 'franja';
-        const imgs = s.p.querySelector('.mitades > .imagenes');
-        const texto = s.p.querySelector('.mitades > .texto');
-        texto.querySelector('.recuerda')?.remove();
-        div.append(imgs, texto);
-        imgs.classList.remove('-columna');
-        const fueraDer = texto.querySelector('figure.web-abajo');
-        if (fueraDer) { fueraDer.classList.remove('web-abajo'); imgs.appendChild(fueraDer); }
-        const a = nat(s.admin);
-        const H = alto - 6;
-        if (!s.web) { setW(s.admin, Math.min(a.w, COL, ((H - LBL) * a.w) / a.h)); return div; }
-        const v = nat(s.web);
-        const hL = Math.min(H - LBL, (COL - GAP) / (a.w / a.h + v.w / v.h), a.h);
-        const lado = { aw: (hL * a.w) / a.h, ww: (hL * v.w) / v.h };
-        let aw = Math.min(a.w, COL), ww = Math.min(v.w, COL);
-        const tot = (aw * a.h) / a.w + (ww * v.h) / v.w, disp = H - 2 * LBL - 14;
-        if (tot > disp) { aw *= disp / tot; ww *= disp / tot; }
-        const apil = { aw, ww };
-        const nota = (o) => Math.min(o.aw / Math.min(a.w, COL), o.ww / 600);
-        const elegido = nota(apil) > nota(lado) ? apil : lado;
-        if (elegido === apil) imgs.classList.add('-columna');
-        setW(s.admin, elegido.aw); setW(s.web, elegido.ww);
-        return div;
-    }
-
     const todas = [...document.querySelectorAll('body > section.page')].map(seccion).filter(Boolean);
     for (const s of todas) layoutSolo(s);
     if (!opts.juntar) return;
 
-    // Prueba juntar A y B con distintos repartos del alto, sobre copias: si no cabe, nada cambia.
-    const TOTAL = 798; // alto de las dos franjas juntas (incluye el separador de la segunda)
-    function intentar(A0, B0, hA, registrar) {
-        const A = seccion(A0.p.cloneNode(true)), B = seccion(B0.p.cloneNode(true));
+    // ---------- Juntar: 2, 3 o 4 secciones seguidas del mismo capítulo en una hoja, en franjas ----------
+    // Cada franja: capturas a la izquierda y texto a la derecha, con el nombre de la sección como título.
+    const TOTAL = 798; // alto de las franjas juntas (incluye los separadores)
+    const SEP = 44; // separador entre franjas (línea + márgenes)
+    const WEB_MIN = 300;
+    const TEXTO_W = 1920 - 160 - COL - 60;
+    const nombre = (s) => s.parte.replace(/^\d+\s+/, '');
+    const secciones = todas.map((s) => {
+        const adminFig = s.p.querySelector('.mitades > .imagenes > figure');
+        const webFig = [...s.p.querySelectorAll('figure')].find((f) => f !== adminFig) ?? null;
+        return { ...s, adminFig, webFig };
+    });
+
+    // Alto del texto de una sección en la columna derecha de una franja (con su título).
+    const sonda = document.createElement('section');
+    sonda.className = 'page';
+    sonda.style.cssText = 'position:absolute;left:-99999px;top:0';
+    sonda.innerHTML = `<div class="franjas"><div class="franja" style="height:auto"><div></div><div class="texto-sonda" style="width:${TEXTO_W}px"></div></div></div>`;
+    document.body.append(sonda);
+    const caja = sonda.querySelector('.texto-sonda');
+    const altoTexto = (s) => {
+        const t = s.p.querySelector('.mitades > .texto').cloneNode(true);
+        t.querySelector('.recuerda')?.remove();
+        t.querySelectorAll('figure').forEach((f) => f.remove());
+        const h = document.createElement('h3');
+        h.className = 'titulo-franja';
+        h.textContent = nombre(s);
+        t.prepend(h);
+        caja.replaceChildren(t);
+        return t.scrollHeight + 6;
+    };
+
+    // Capturas en un alto H: lado a lado (mismo alto) o apiladas (la web puede ser más angosta que el
+    // admin: k = ancho web / ancho admin), lo que deje el admin más ancho.
+    function medidas(s, H) {
+        const a = nat(s.admin);
+        if (!s.web) return { aw: Math.min(a.w, COL, ((H - LBL) * a.w) / a.h), ww: 0, apil: false };
+        const v = nat(s.web);
+        const hL = Math.min(H - LBL, (COL - GAP) / (a.w / a.h + v.w / v.h), a.h);
+        const lado = { aw: (hL * a.w) / a.h, ww: (hL * v.w) / v.h, apil: false };
+        const disp = H - 2 * LBL - 14;
+        let apil = null;
+        for (const k of [1, 0.85, 0.7, 0.55, 0.4]) {
+            const aw = Math.min(a.w, COL, disp / (a.h / a.w + (k * v.h) / v.w));
+            const ww = Math.min(v.w, k * aw);
+            if (ww < Math.min(WEB_MIN, 0.9 * v.w)) continue;
+            const c = { aw, ww, apil: true };
+            if (!apil || c.aw + 0.5 * c.ww > apil.aw + 0.5 * apil.ww) apil = c;
+        }
+        return apil && apil.aw > lado.aw ? apil : lado;
+    }
+    const legible = (s, m) => m.aw >= Math.min(Math.max(380, 0.5 * Math.min(nat(s.admin).w, COL)), nat(s.admin).w * 0.98)
+        && (!s.web || m.ww >= Math.min(WEB_MIN, 0.9 * nat(s.web).w));
+    // Alto mínimo de una franja: el texto entra y las capturas se leen.
+    function minimo(s) {
+        const t = altoTexto(s);
+        for (let H = Math.max(120, t); H <= TOTAL; H += 10) if (legible(s, medidas(s, H))) return H;
+        return Infinity;
+    }
+    // Alto desde el que las capturas ya no crecen.
+    function ideal(s) {
+        const base = (m) => m.aw + m.ww;
+        let H = 120;
+        while (H < TOTAL && base(medidas(s, H + 10)) > base(medidas(s, H)) + 0.5) H += 10;
+        return H;
+    }
+    // En revision-<formato>.json: alto mínimo e ideal de cada franja (para ver por qué dos secciones no se juntan).
+    log.medidas = [];
+    for (const s of secciones) {
+        s.min = minimo(s);
+        s.ideal = Math.max(s.min, ideal(s));
+        log.medidas.push(`${s.titulo} · ${s.parte}: mínimo ${s.min}, ideal ${s.ideal}`);
+    }
+
+    // Tramos de secciones seguidas del mismo capítulo. En cada tramo, el reparto con menos hojas y, a igual
+    // número, el que deja la hoja más vacía lo más llena posible (programación dinámica).
+    const tramos = [];
+    for (const s of secciones) {
+        const t = tramos[tramos.length - 1];
+        const prev = t?.[t.length - 1];
+        if (prev && prev.capitulo === s.capitulo && prev.p.nextElementSibling === s.p) t.push(s); else tramos.push([s]);
+    }
+    const cabe = (g) => g.length <= 4 && g.reduce((a, s) => a + s.min, 0) + SEP * (g.length - 1) <= TOTAL;
+    const lleno = (g) => Math.min(1, (g.reduce((a, s) => a + s.ideal, 0) + SEP * (g.length - 1)) / TOTAL);
+    const grupos = [];
+    for (const t of tramos) {
+        const best = [{ hojas: 0, peor: 1, cortes: [] }];
+        for (let j = 1; j <= t.length; j++) {
+            best[j] = null;
+            for (let i = Math.max(0, j - 4); i < j; i++) {
+                const g = t.slice(i, j);
+                if (g.length > 1 && !cabe(g)) continue;
+                const c = { hojas: best[i].hojas + 1, peor: Math.min(best[i].peor, lleno(g)), cortes: [...best[i].cortes, g] };
+                if (!best[j] || c.hojas < best[j].hojas || (c.hojas === best[j].hojas && c.peor > best[j].peor)) best[j] = c;
+            }
+        }
+        grupos.push(...best[t.length].cortes);
+    }
+
+    for (const g of grupos) {
+        if (g.length < 2) continue;
+        // El alto que sobra va primero hacia el ideal de cada franja y el resto, parejo.
+        const altos = g.map((s) => s.min);
+        let libre = TOTAL - SEP * (g.length - 1) - altos.reduce((a, b) => a + b, 0);
+        const falta = g.map((s, k) => Math.max(0, s.ideal - altos[k]));
+        const sumaFalta = falta.reduce((a, b) => a + b, 0);
+        if (sumaFalta > 0) {
+            const f = Math.min(1, libre / sumaFalta);
+            g.forEach((_, k) => { altos[k] += falta[k] * f; });
+            libre -= Math.min(libre, sumaFalta);
+        }
+        g.forEach((_, k) => { altos[k] += libre / g.length; });
+
+        const A = g[0];
+        const rec = g.map((s) => s.p.querySelector('.recuerda')).find(Boolean)?.cloneNode(true) ?? null;
         const doble = document.createElement('section');
         doble.className = 'page doble';
-        const topA = A.p.querySelector('.top');
-        topA.querySelector('b').textContent = `${A.titulo} · ${A.parte} · ${B.parte}`;
-        const recuerda = A.p.querySelector('.recuerda')?.cloneNode(true);
+        const top = A.p.querySelector(':scope > .top').cloneNode(true);
+        // El encabezado lleva solo los números; el nombre de cada sección va en su franja.
+        top.querySelector('b').textContent = `${A.titulo} · ${g.map((s) => s.parte.replace(/^(\d+) .*/, '$1')).join(' · ')}`;
         const cont = document.createElement('div');
         cont.className = 'franjas';
-        doble.append(topA, A.p.querySelector('.bottom'), cont);
-        A0.p.before(doble);
-        const fa = franja(A, hA); fa.style.height = hA + 'px'; cont.append(fa);
-        const hB = TOTAL - hA - 18;
-        const fb = franja(B, hB - 26); fb.style.height = hB + 'px'; cont.append(fb);
-        if (recuerda) doble.append(recuerda);
-        const cabe = [fa, fb].every((f) => f.querySelector('.texto').scrollHeight <= f.clientHeight - (f === fb ? 26 : 0) + 2);
-        const lee = (s) => s.admin.getBoundingClientRect().width >= Math.max(380, 0.5 * Math.min(+s.admin.dataset.w, COL));
-        const webOk = (s) => !s.web || s.web.getBoundingClientRect().width >= Math.min(300, 0.9 * +s.web.dataset.w);
-        if (cabe && lee(A) && lee(B) && webOk(A) && webOk(B)) return doble;
-        if (registrar) log.fallos.push(`${A.titulo} ${A.parte} + ${B.parte}: ${[cabe ? '' : 'texto', lee(A) && lee(B) ? '' : 'admin', webOk(A) && webOk(B) ? '' : 'web'].filter(Boolean).join(', ')}`);
-        doble.remove();
-        return null;
+        doble.append(top, A.p.querySelector(':scope > .bottom').cloneNode(true), cont);
+        g.forEach((s, k) => {
+            const fr = document.createElement('div');
+            fr.className = 'franja';
+            fr.style.height = Math.floor(k ? altos[k] + SEP - 18 : altos[k]) + 'px';
+            const imgs = document.createElement('div');
+            imgs.className = 'imagenes';
+            const texto = s.p.querySelector('.mitades > .texto');
+            texto.querySelector('.recuerda')?.remove();
+            texto.querySelectorAll('figure').forEach((f) => f.remove());
+            const h = document.createElement('h3');
+            h.className = 'titulo-franja';
+            h.textContent = nombre(s);
+            texto.prepend(h);
+            imgs.append(s.adminFig);
+            if (s.webFig) { s.webFig.classList.remove('web-abajo'); imgs.append(s.webFig); }
+            const m = medidas(s, altos[k]);
+            if (m.apil) imgs.classList.add('-columna');
+            setW(s.admin, m.aw);
+            if (s.web) setW(s.web, m.ww);
+            fr.append(imgs, texto);
+            cont.append(fr);
+        });
+        A.p.before(doble);
+        if (rec) doble.append(rec);
+        g.forEach((s) => s.p.remove());
+        log.juntadas.push(`${A.titulo}: ${g.map((s) => s.parte).join(' + ')}`);
     }
-    const ALTOS = [390, 340, 440, 300, 480, 260, 520, 220];
-    for (let i = 0; i < todas.length - 1; i++) {
-        const A = todas[i], B = todas[i + 1];
-        if (A.capitulo !== B.capitulo || A.p.nextElementSibling !== B.p) continue;
-        let doble = null;
-        for (const hA of ALTOS) if ((doble = intentar(A, B, hA, hA === ALTOS[0]))) break;
-        if (!doble) continue;
-        A.p.remove(); B.p.remove();
-        log.juntadas.push(`${A.titulo}: ${A.parte} + ${B.parte}`);
-        i++;
-    }
+    sonda.remove();
 }
 
 // Números de página, índice y «Reglas generales en la pág. N» según las hojas finales, y solapes:
@@ -384,8 +478,8 @@ h3 { font: 700 22px/1.2 Inter; margin: 0 0 6px; }
 .texto { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .solo-texto { max-width: 1100px; }
 .resumen { margin: 0 0 ${V ? 26 : 18}px; }
-.cap { display: block; border: 2px solid #000; }
-.sin-captura { display: grid; place-items: center; height: 240px; border: 2px dashed #000; font: 500 18px Inter; }
+.cap { display: block; border: 1.5px solid #c8c8c8; }
+.sin-captura { display: grid; place-items: center; height: 240px; border: 1.5px dashed #c8c8c8; font: 500 18px Inter; }
 figure { margin: 0; }
 .mitades { display: grid; grid-template-columns: 940px 1fr; gap: 60px; flex: 1; min-height: 0; }
 .imagenes { display: flex; gap: ${V ? 36 : 24}px; align-items: flex-start; ${V ? 'margin-bottom: 30px;' : ''} }
@@ -393,6 +487,8 @@ figure { margin: 0; }
 .texto .web-abajo { margin-top: 26px; }
 .franjas { display: flex; flex-direction: column; flex: 1; min-height: 0; }
 .franja { display: grid; grid-template-columns: 940px 1fr; gap: 60px; height: 386px; overflow: hidden; }
+.franja .texto { overflow: hidden; }
+.titulo-franja { font: 800 20px/1.2 Inter; text-transform: uppercase; letter-spacing: .04em; margin: 0 0 8px; }
 .franja + .franja { border-top: 2px solid #000; padding-top: 26px; margin-top: 18px; height: 412px; }
 .franja .imagenes { gap: 24px; }
 .franja .imagenes.-columna { gap: 14px; }
@@ -409,7 +505,8 @@ figure { margin: 0; }
 .req { font-weight: 700; }
 .pasos { padding-left: 28px; margin: 0 0 24px; display: grid; gap: 12px; }
 .nota { border-left: 4px solid #000; padding: 4px 0 4px 16px; margin: 0 0 14px; font-size: 19px; }
-.recuerda { margin: auto 0 0; border: 2px solid #000; padding: 12px 18px; font-size: 17px; }
+.recuerda { margin: auto 0 0; border: 0; padding: 0; font-size: 15px; color: #8a8a8a; }
+.recuerda b { color: #6b6b6b; }
 .recuerda::before { content: '⚠  '; }
 .reglas { display: grid; grid-template-columns: ${V ? '1fr' : '1fr 1fr'}; gap: ${V ? '44px' : '30px 70px'}; margin-top: 24px; }
 .regla { display: flex; gap: 16px; font-size: 19px; }

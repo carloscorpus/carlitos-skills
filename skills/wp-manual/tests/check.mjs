@@ -16,8 +16,8 @@ import { flatten, numberFields, readAcfJson, sectionsOf } from '../scripts/manua
 import { PENDIENTE, incluido, inline, parseBorrador, skeleton } from '../scripts/manual/borrador.mjs';
 import { esLisa } from '../scripts/manual/capturas.mjs';
 import { loadExtras } from '../scripts/manual/extra.mjs';
-import { buildInventory, selectorDePlantilla } from '../scripts/manual/inventario.mjs';
-import { envState } from '../scripts/manual/proyecto.mjs';
+import { archivoDeOpciones, buildInventory, selectorDePlantilla } from '../scripts/manual/inventario.mjs';
+import { envState, normalizarUrl } from '../scripts/manual/proyecto.mjs';
 import { checkChapter } from '../scripts/manual/reglas.mjs';
 
 const skillDir = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -137,6 +137,67 @@ try {
         assert.equal(hero.find((f) => f.name === 'titulo').highlight, false);
     });
 
+    test('inventario: resaltado en una pieza (get_template_part + $args) y en un bucle de líneas', () => {
+        const dir = theme();
+        mkdirSync(join(dir, 'template-parts', 'components'), { recursive: true });
+        writeFileSync(join(dir, 'template-parts', 'pages', 'home', 'lista.php'), `<?php
+$lista = get_field('home_lista') ?: [];
+foreach (preg_split('/\\R/', trim($lista['titulo'] ?? '')) as $linea) {
+    $lineas[] = [trim($linea), false];
+}
+?>
+<section class="lista"><h2><?php foreach ($lineas as [$texto, $acento]) : ?><span><?= demo_highlight($texto) ?></span><?php endforeach; ?></h2>
+<?php get_template_part('template-parts/components/items', null, ['items' => $lista['items'] ?? []]); ?></section>`);
+        writeFileSync(join(dir, 'template-parts', 'components', 'items.php'), `<?php
+$items = $args['items'] ?? [];
+?>
+<ul class="items"><?php foreach ($items as $item) : ?><li><?= esc_html($item['nombre']) ?> <?= demo_highlight((string) ($item['puntos'] ?? '')) ?></li><?php endforeach; ?></ul>`);
+        const lista = buildInventory(dir).chapters.find((c) => c.id === 'pagina-home').sections.find((s) => s.name === 'home_lista');
+        const campos = Object.fromEntries(flatten(lista.fields).map((f) => [f.name, f.highlight]));
+        assert.equal(campos.titulo, true, 'el texto partido en líneas sigue resaltado');
+        assert.equal(campos.puntos, true, 'la pieza recibe el campo por $args');
+        assert.equal(campos.nombre, false);
+    });
+
+    test('inventario: opción de un listado (archivo), campos por código y selector desde la plantilla del archivo', () => {
+        const dir = theme();
+        writeFileSync(join(dir, 'acf-json', 'ui_options_page_archivo.json'), JSON.stringify({ key: 'ui_options_page_archivo', title: 'Archivo de noticia', active: true, page_title: 'Archivo de noticia', menu_title: 'Archivo de noticia', menu_slug: 'archivo-de-noticia', parent_slug: 'ajustes' }));
+        writeFileSync(join(dir, 'acf-json', 'group_archivo.json'), JSON.stringify({ key: 'group_archivo', title: 'Archivo de noticia', active: true, location: [[{ param: 'options_page', operator: '==', value: 'archivo-de-noticia' }]], fields: [{ key: 'field_ae', name: 'noticias_encabezado', label: 'Encabezado', type: 'group', sub_fields: [{ key: 'field_aet', name: 'titulo', label: 'Título', type: 'text' }] }, { key: 'field_ac', name: 'noticias_cta', label: 'Llamado', type: 'group', sub_fields: [{ key: 'field_act', name: 'texto', label: 'Texto', type: 'text' }] }] }));
+        writeFileSync(join(dir, 'archive-noticia.php'), `<?php get_header(); ?>
+<main id="main"><?php get_template_part('template-parts/pages/noticias/encabezado'); ?>
+<?php $cta = get_field('noticias_cta', 'option') ?: [];
+get_template_part('template-parts/components/cta', null, ['id' => 'cta-noticias', 'texto' => $cta['texto'] ?? '']); ?></main>
+<?php get_footer();`);
+        mkdirSync(join(dir, 'template-parts', 'components'), { recursive: true });
+        writeFileSync(join(dir, 'template-parts', 'components', 'cta.php'), `<?php $id = $args['id'] ?? ''; ?>
+<section class="relative" data-cta><h2 id="<?= esc_attr($id) ?>">Título</h2><p><?= esc_html($args['texto']) ?></p></section>`);
+        writeFileSync(join(dir, 'inc', 'campos-extra.php'), `<?php
+add_action('acf/include_fields', function () {
+    acf_add_local_field(['key' => 'field_x', 'label' => 'Noticia destacada', 'name' => 'destacada', 'type' => 'post_object', 'parent' => 'field_ae']);
+});`);
+        const inv = buildInventory(dir);
+        const archivo = inv.chapters.find((c) => c.id === 'opciones-archivo-de-noticia');
+        assert.deepEqual(archivo.archive, { postType: 'noticia', page: null, label: 'Noticias' });
+        assert.equal(inv.chapters.find((c) => c.id === 'opciones-ajustes').archive, undefined);
+        assert.equal(archivo.sections.find((s) => s.name === 'noticias_cta').webSelector, 'section[data-cta]', 'la raíz de la pieza (el id que recibe va en el título)');
+        const b = parseBorrador(skeleton(archivo));
+        assert.match(b.llegar[1], /Aquí se editan los textos de la página \*\*Noticias\*\*/);
+        assert.ok(inv.uncovered.some((u) => u.kind === 'campo por código' && u.name === 'Noticia destacada' && /inc\/campos-extra\.php/.test(u.reason)));
+        // «Web URL» se lee y se conserva al regenerar.
+        const conUrl = skeleton(archivo).replace('## Sección: noticias_cta · Llamado\n\n- **Resumen:** PENDIENTE', '## Sección: noticias_cta · Llamado\n\n- **Resumen:** PENDIENTE\n- **Web URL:** perfil');
+        assert.equal(parseBorrador(conUrl).sections.noticias_cta.webUrl, 'perfil');
+        assert.match(skeleton(archivo, parseBorrador(conUrl)), /- \*\*Web URL:\*\* perfil/);
+        // Una opción bajo el menú de Entradas es del blog: su página es la de entradas.
+        assert.equal(archivoDeOpciones({ menu_slug: 'x', parent_slug: 'edit.php' }, [], [{ key: 'blog', slug: 'blog', title: 'Blog', posts: true }]).label, 'Blog');
+    });
+
+    test('.env.manual: MANUAL_URL con /wp-admin se limpia y avisa', () => {
+        assert.equal(normalizarUrl('http://demo.local/wp-admin/').url, 'http://demo.local');
+        assert.match(normalizarUrl('http://demo.local/wp-admin').aviso, /sin \/wp-admin/);
+        assert.equal(normalizarUrl('http://localhost/sitio/wp-login.php').url, 'http://localhost/sitio');
+        assert.equal(normalizarUrl('http://demo.local/').aviso, null);
+    });
+
     test('borrador: el esqueleto se lee de vuelta y conserva los textos al regenerarlo', () => {
         const home = buildInventory(fixture).chapters.find((c) => c.id === 'pagina-home');
         const text = skeleton(home);
@@ -181,7 +242,7 @@ try {
         assert.equal(selectorDePlantilla(files('<section data-seccion="faq">'), 'sec'), 'section[data-seccion="faq"]');
         assert.equal(selectorDePlantilla(files('<section class="relative portada">'), 'sec'), 'section.portada');
         assert.equal(selectorDePlantilla(files('<section>'), 'sec'), null);
-        assert.deepEqual(buildInventory(fixture).envios, { postType: 'demo_envio' });
+        assert.deepEqual(buildInventory(fixture).envios, { postType: 'demo_envio', adjuntos: false });
     });
 
     test('capturas: una imagen de un solo color es lisa; con texto no', () => {
@@ -218,8 +279,12 @@ try {
         const errores = r.errors.map((e) => e.message).join('\n');
         assert.match(errores, /home_hero 1: no se recomienda cantidad de caracteres/);
         assert.match(errores, /home_hero 3 \(imagen\)/);
-        assert.match(errores, /home_hero 4\.2: este campo no acepta resaltado/);
+        assert.doesNotMatch(errores, /resaltado/, 'el resaltado ya no es error: el inventario es aproximado');
+        assert.ok(r.warnings.some((w) => /home_hero 4\.2: parece que este campo no acepta resaltado/.test(w.message)));
         assert.ok(r.warnings.some((w) => /home_hero 2: la plantilla resalta/.test(w.message)));
+        // «la barra de arriba» y una **negrita** no son resaltado.
+        const r2 = msg(apply(base, line('4.2', 'Texto alternativo', 'Aparece en la barra de arriba; haz clic en **Guardar**.')));
+        assert.ok(!r2.warnings.some((w) => /4\.2: parece/.test(w.message)), r2.warnings.map((w) => w.message).join('\n'));
     });
 
     test('init: crea .env.manual vacío, lo agrega a .gitignore y espera', () => {
@@ -251,7 +316,10 @@ try {
         assert.ok(r.json.propuestas.some((p) => /Envíos de formularios/.test(p)));
         const extras = loadExtras(join(dir, 'specs', 'manual'));
         assert.deepEqual(extras.map((c) => c.id), ['extra-envios']);
-        assert.deepEqual(extras[0].sections.map((s) => s.name), ['listado', 'detalle', 'notas']);
+        assert.deepEqual(extras[0].sections.map((s) => s.name), ['listado', 'detalle'], 'sin la hoja «Qué conviene saber»');
+        const envios = readFileSync(join(dir, 'specs', 'manual', 'extra-envios.md'), 'utf8');
+        assert.match(envios, /^> .*Administradores.*Correo no enviado.*en \*\*Ajustes del sitio\*\*.*Mover a la papelera/m);
+        assert.doesNotMatch(envios, /adjuntos/, 'sin campo de archivo no habla de adjuntos');
         assert.equal(extras[0].sections[1].admin, 'edit.php?post_type=demo_envio#primero');
         assert.match(readFileSync(join(dir, 'CLAUDE.md'), 'utf8'), /<!-- wp-manual:start -->/);
         const again = run('init.mjs', [], dir);
@@ -314,10 +382,15 @@ try {
         assert.match(h, /se editan una sola vez en <b>Ajustes del sitio<\/b>/);
         assert.match(indice, /Envíos de formularios/);
         assert.ok(h.indexOf('Envíos de formularios') > h.indexOf('Menús y logo'), 'los extras van al final');
-        assert.match(h, /"juntar":false/);
+        assert.match(h, /"juntar":true/, 'en horizontal junta por defecto');
+        // Botón según la pantalla, y el diseño de capturas y recordatorio.
+        assert.match(h, /Ajustes del sitio · 01[^]*?haz clic en <b>Guardar cambios<\/b>/);
+        assert.match(h, /Inicio · 01[^]*?haz clic en <b>Actualizar<\/b>/);
+        assert.match(h, /\.cap \{ display: block; border: 1\.5px solid #c8c8c8; \}/);
+        assert.match(h, /\.recuerda \{ margin: auto 0 0; border: 0; padding: 0; font-size: 15px; color: #8a8a8a; \}/);
     });
 
-    test('build --html-only: fecha opcional, --juntar e "Incluir: no"', () => {
+    test('build --html-only: fecha opcional, --juntar, --sin-juntar e "Incluir: no"', () => {
         const { dir, manual } = preparado();
         writeFileSync(join(manual, '_manual.md'), readFileSync(join(manual, '_manual.md'), 'utf8').replace(/- \*\*Fecha:\*\*.*/, '- **Fecha:** Noviembre 2026'));
         const sitio = join(manual, 'sitio.md');
@@ -334,6 +407,9 @@ try {
         assert.doesNotMatch(h, /Menús y logo/);
         assert.match(h, /"juntar":true/);
         assert.match(v, /"juntar":false/);
+        const sin = run('build.mjs', ['--html-only', '--sin-juntar', '--formato', 'horizontal'], dir);
+        assert.equal(sin.code, 0, sin.stdout);
+        assert.match(readFileSync(join(manual, 'salida', 'manual-horizontal.html'), 'utf8'), /"juntar":false/);
         assert.match(readFileSync(join(manual, 'salida', 'reporte.html'), 'utf8'), /omitido \(Incluir: no\)/);
     });
 
