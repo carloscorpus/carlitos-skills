@@ -2,6 +2,11 @@
 
 Cambios del plugin completo. El detalle de cada skill está en `skills/<skill>/CHANGELOG.md`.
 
+## [1.45.1] - 2026-12-01
+
+### Seguridad
+- `wp-query` 1.2.4: corrige un XSS reflejado en los enlaces de la paginación del pedido parcial: la limpieza de `_wpq` se activa solo con el parámetro exacto, no decodifica las demás claves y escribe los `href`/`action` con `esc_url()`; `install.mjs --check` y `status.mjs` avisan si el motor es 1.2.3 o anterior. Detalle en `skills/wp-query/CHANGELOG.md`.
+
 ## [1.45.0] - 2026-12-01
 
 ### Cambiado

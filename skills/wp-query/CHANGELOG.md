@@ -2,6 +2,19 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). Versionado semántico por skill; la versión vive en `metadata.version` de `SKILL.md`.
 
+## [1.2.4] - 2026-12-01
+
+### Seguridad
+- **XSS reflejado en los enlaces de la paginación del pedido parcial.** `<prefijo>_query_clean_url` y `<prefijo>_query_clean_html` se activaban con `strpos(..., '_wpq')`, así que cualquier clave que solo *contuviera* `_wpq` (por ejemplo `x_wpq…`) las disparaba. `paginate_links()` copia los parámetros del pedido en cada enlace; cada paso (`get_pagenum_link`, `paginate_links`, `clean_url` con `remove_query_arg`) decodificaba la clave una vez y la volvía a escribir sin codificar, y `clean_html` la escribía en `href`/`action` escapando solo el `&`. Una clave codificada unas 9 veces terminaba en una comilla cruda más un `onmouseover`, y `query.js` la inserta con `outerHTML`: el script corría en el sitio si la víctima abría la URL armada, pasaba a la página 2 y ponía el mouse sobre un enlace.
+  - **Solo el parámetro exacto activa la limpieza:** función nueva `<prefijo>_query_is_param_pair()` que compara la clave del par (decodificada una vez, como `$_GET`; `%5Fwpq` y `_wpq[]` cuentan). Sin `strpos` sobre la URL.
+  - **`clean_url` ya no usa `remove_query_arg()`:** quita solo los pares del parámetro y deja el resto de la URL igual, byte a byte (ninguna clave se decodifica). Sigue devolviendo la URL sin escapar, porque es un filtro: `paginate_links()` aplica `esc_url()` después.
+  - **`clean_html` escribe con `esc_url()`** la URL limpia, y una URL sin el parámetro exacto queda como estaba.
+  - Sin cambios de comportamiento: `_wpq` sigue sin aparecer en ninguna URL que entregue el motor y los enlaces normales no cambian.
+  - `install.mjs --check` y `status.mjs` (`engine.xssPagination`) avisan como urgente de seguridad si el motor instalado es 1.2.3 o anterior.
+- `src/js/modules/query.js` no tenía el fallo (`URLSearchParams` compara la clave exacta y vuelve a codificar): solo cambia la versión.
+- Pruebas: en `tests/motor.php`, `remove_query_arg` simulado como el de WordPress (decodifica la clave) y `esc_url` simulado; clave maliciosa con `_wpq` (una vez y nueve pasadas de `clean_url`) sin comillas, espacios ni tabuladores e igual a `esc_url()` de la URL limpia; `x_wpq` sin `_wpq` no se toca; `%5Fwpq` se quita. En `check.mjs`, el motor sin `strpos`/`remove_query_arg` en la limpieza y con `esc_url($clean)`, y el aviso para un motor 1.2.3.
+- En cada proyecto: `install.mjs --overwrite inc/query/motor.php,src/js/modules/query.js`, `pnpm build` y publicar.
+
 ## [1.2.3] - 2026-11-26
 
 ### Corregido

@@ -41,6 +41,8 @@ const skillDir = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const skill = skillVersion(skillDir);
 // Motores hasta 1.2.2 responden el JSON a la URL normal del listado con solo el encabezado X-WP-Query: 1.
 const HEADER_ONLY_FIXED = '1.2.3';
+// Motores hasta 1.2.3 reescriben en los enlaces de la paginación una clave que contenga "_wpq" sin escaparla (XSS reflejado).
+const XSS_FIXED = '1.2.4';
 const olderThan = (v, ref) => {
     const a = v.split('.').map(Number);
     const b = ref.split('.').map(Number);
@@ -66,10 +68,12 @@ engine.js = {
 };
 engine.upToDate = engine.installed && engine.version === skill && engine.js.version === skill;
 engine.headerOnlyPartial = Boolean(engine.version && olderThan(engine.version, HEADER_ONLY_FIXED));
+engine.xssPagination = Boolean(engine.version && olderThan(engine.version, XSS_FIXED));
 
 const next = [];
 if (!engine.installed || !engine.requireLine || !engine.js.installed || engine.js.imported === false) next.push('Instalar el motor: install.mjs');
 else if (engine.headerOnlyPartial) next.push(`Urgente: actualizar el motor ${engine.version} (hasta 1.2.2 la URL normal del listado responde JSON con solo el encabezado X-WP-Query): install.mjs --overwrite inc/query/motor.php,src/js/modules/query.js, pnpm build, publicar y vaciar la caché`);
+else if (engine.xssPagination) next.push(`Urgente (seguridad): actualizar el motor ${engine.version} (hasta 1.2.3 una URL armada mete código en los enlaces de la paginación, XSS reflejado): install.mjs --overwrite inc/query/motor.php,src/js/modules/query.js, pnpm build y publicar`);
 else if (!engine.upToDate) next.push(`Actualizar el motor (instalado ${engine.version ?? 'sin versión'}, JS ${engine.js.version ?? 'sin versión'}, skill ${skill}): install.mjs --overwrite inc/query/motor.php,src/js/modules/query.js`);
 
 let listados = [];
