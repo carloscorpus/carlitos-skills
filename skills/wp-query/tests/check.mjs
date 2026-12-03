@@ -244,6 +244,7 @@ try {
         assert.match(partial, /header\('X-Robots-Tag: noindex'\);/);
         assert.match(partial, /header\('Vary: X-WP-Query', false\);/);
         assert.match(partial, /define\('DONOTCACHEPAGE', true\);/, 'los plugins de caché no guardan la respuesta parcial');
+        assert.match(partial, /\$meta\['head'\] = \(object\) \$head;/, 'la respuesta parcial lleva los datos del <head>');
         assert.match(partial, /array_map\('demo_query_clean_html', demo_query_zones\(/, 'las zonas salen sin el parámetro');
         assert.match(motor, /add_filter\('get_pagenum_link', 'demo_query_clean_url'\);/);
         assert.match(motor, /add_filter\('paginate_links', 'demo_query_clean_url'\);/);
@@ -360,6 +361,71 @@ try {
         assert.equal(cleanUrl('https://demo.test/productos/?_wpq=1'), 'https://demo.test/productos/');
         assert.equal(cleanUrl('https://demo.test/productos/?q=a%20b'), 'https://demo.test/productos/?q=a%20b', 'una URL sin el parámetro no cambia');
         assert.equal(queryParams([['_wpq', '1'], ['q', 'silla']]).toString(), 'q=silla', 'el parámetro no es un filtro');
+    });
+
+    await test('JS: el <head> se actualiza con el listado', async () => {
+        const dir = theme();
+        assert.equal(run('install.mjs', ['--target', dir]).code, 0);
+        const path = join(dir, 'src/js/modules/query.js');
+        const { syncHead, headFromDocument } = await import(pathToFileURL(path).href);
+
+        // Documento simulado: lo justo para las etiquetas <link> y <meta> del <head>.
+        const fakeDoc = (tags) => {
+            const make = (tag, attrs = {}) => ({
+                tag,
+                attrs,
+                getAttribute: (name) => attrs[name] ?? null,
+                setAttribute: (name, value) => { attrs[name] = value; },
+                remove() { list.splice(list.indexOf(this), 1); },
+            });
+            const list = [];
+            const doc = {
+                createElement: (tag) => make(tag),
+                head: {
+                    append: (element) => list.push(element),
+                    querySelectorAll: (selector) => {
+                        const key = /"([^"]+)"/.exec(selector)[1];
+                        return list.filter((el) => (selector.startsWith('link') ? el.attrs.rel === key : el.attrs.name === key || el.attrs.property === key));
+                    },
+                },
+                dump: () => list.map((el) => [el.tag, { ...el.attrs }]),
+            };
+            for (const [tag, attrs] of tags) list.push(make(tag, { ...attrs }));
+            return doc;
+        };
+        const before = [
+            ['link', { rel: 'canonical', href: '/tag/rutinas/' }],
+            ['meta', { name: 'description', content: 'Rutinas' }],
+            ['meta', { property: 'og:image', content: '/1.png' }],
+            ['meta', { property: 'og:image', content: '/2.png' }],
+            ['meta', { name: 'viewport', content: 'width=device-width' }],
+        ];
+        const doc = fakeDoc(before);
+        const next = { description: 'Viajes "fáciles" <b>', 'og:image': '/3.png', 'og:title': 'Viajes', 'twitter:title': 'Viajes' };
+        syncHead(next, doc);
+        assert.deepEqual(doc.dump(), [
+            ['meta', { name: 'description', content: 'Viajes "fáciles" <b>' }],
+            ['meta', { property: 'og:image', content: '/3.png' }],
+            ['meta', { name: 'viewport', content: 'width=device-width' }],
+            ['meta', { property: 'og:title', content: 'Viajes' }],
+            ['meta', { name: 'twitter:title', content: 'Viajes' }],
+        ], 'cambia, crea, quita la canonical que ya no está y no toca las demás');
+        assert.deepEqual(headFromDocument(doc), next, 'lee lo mismo que escribe');
+        syncHead({ canonical: '/tag/viajes/' }, doc);
+        assert.deepEqual(doc.dump().at(-1), ['link', { rel: 'canonical', href: '/tag/viajes/' }], 'crea la canonical si falta');
+
+        const same = fakeDoc(before);
+        syncHead(undefined, same);
+        assert.deepEqual(same.dump(), before, 'sin datos (motor anterior) no toca nada');
+
+        const js = readFileSync(path, 'utf8');
+        const load = js.slice(js.indexOf('async function load('), js.indexOf('async function loadMore('));
+        const loadMore = js.slice(js.indexOf('async function loadMore('), js.indexOf('function watchInfinite('));
+        assert.match(load, /document\.title = data\.titulo;\s+syncHead\(data\.head\);\s+done\(/, 'antes de lanzar wp-query:update');
+        assert.doesNotMatch(loadMore, /syncHead|document\.title/, '"cargar más" no cambia la URL ni el <head>');
+        // La lista de etiquetas es la misma en el PHP y en el JS.
+        const names = (text, from) => [...text.slice(text.indexOf(from), text.indexOf('];', text.indexOf(from))).matchAll(/'([^']+)'/g)].map((m) => m[1]);
+        assert.deepEqual(names(js, 'const HEAD_META = ['), names(readFileSync(join(dir, 'inc/query/motor.php'), 'utf8'), '$names = ['));
     });
 
     // ---------- check ----------

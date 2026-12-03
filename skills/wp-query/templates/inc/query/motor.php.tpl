@@ -1275,9 +1275,53 @@ add_filter('get_pagenum_link', '{{PREFIX}}_query_clean_url');
 add_filter('paginate_links', '{{PREFIX}}_query_clean_url');
 
 /*
+ * Datos del <head> que cambian con el listado (canonical, robots, descripción y los de compartir), leídos del HTML ya
+ * generado: sirve con cualquier plugin de SEO o sin ninguno. Devuelve solo las etiquetas que trae la página, sin
+ * entidades HTML y con las URLs sin el parámetro reservado; null si el HTML no tiene <head>. La lista es la misma que
+ * HEAD_META de query.js. La meta robots es la de la página, no el X-Robots-Tag de la respuesta parcial.
+ */
+function {{PREFIX}}_query_head(string $html): ?array
+{
+    $html = preg_replace('/<!--.*?-->|<(script|style|noscript)\b.*?<\/\1\s*>/is', '', $html);
+    $end = is_string($html) ? stripos($html, '</head') : false;
+    if ($end === false) {
+        return null;
+    }
+    $names = [
+        'robots', 'description', 'og:title', 'og:description', 'og:url', 'og:image', 'og:image:secure_url', 'og:image:width',
+        'og:image:height', 'og:image:type', 'og:image:alt', 'twitter:title', 'twitter:description', 'twitter:image',
+    ];
+    $urls = ['canonical', 'og:url', 'og:image', 'og:image:secure_url', 'twitter:image'];
+    $head = [];
+    preg_match_all('/<(meta|link)\b((?:[^>"\']++|"[^"]*"|\'[^\']*\')*+)>/i', substr($html, 0, $end), $tags, PREG_SET_ORDER);
+    foreach ($tags as $tag) {
+        $attrs = [];
+        preg_match_all('/([^\s"\'>\/=]+)\s*=\s*(?:"([^"]*)"|\'([^\']*)\'|([^\s"\'>]+))/', $tag[2], $pairs, PREG_SET_ORDER);
+        foreach ($pairs as $pair) {
+            $attrs[strtolower($pair[1])] = end($pair);
+        }
+        if (strtolower($tag[1]) === 'link') {
+            $rel = preg_split('/\s+/', strtolower($attrs['rel'] ?? ''));
+            $key = in_array('canonical', $rel, true) ? 'canonical' : '';
+            $value = $attrs['href'] ?? null;
+        } else {
+            $key = strtolower($attrs['property'] ?? $attrs['name'] ?? '');
+            $key = in_array($key, $names, true) ? $key : '';
+            $value = $attrs['content'] ?? null;
+        }
+        if ($key === '' || $value === null || isset($head[$key])) {
+            continue;
+        }
+        $value = html_entity_decode($value, ENT_QUOTES | ENT_HTML5, get_option('blog_charset'));
+        $head[$key] = in_array($key, $urls, true) ? {{PREFIX}}_query_clean_url($value) : $value;
+    }
+    return $head;
+}
+
+/*
  * Con _wpq el listado se arma con su plantilla de siempre (una sola fuente de HTML) y se responde
  * un JSON con sus zonas: { ok, url, zonas: { filtros, resultados, paginacion, total, ... }, total, pagina, paginas,
- * titulo }. `url` es la del listado, sin el parámetro. Si la plantilla no tiene zonas, ok es false y el JS abre la
+ * titulo, head }. `url` es la del listado, sin el parámetro; `head`, los datos del <head> de la página. Si la plantilla no tiene zonas, ok es false y el JS abre la
  * página completa.
  *
  * La respuesta no se guarda en ninguna caché (no-store, private y DONOTCACHEPAGE para los plugins de caché) y no
@@ -1311,6 +1355,10 @@ add_action('template_redirect', function () {
     }
     ob_start(function ($html) use ($meta) {
         $zones = array_map('{{PREFIX}}_query_clean_html', {{PREFIX}}_query_zones((string) $html));
+        $head = {{PREFIX}}_query_head((string) $html);
+        if ($head !== null) {
+            $meta['head'] = (object) $head; // vacío también es un dato: el JS quita las etiquetas de la página anterior
+        }
         return wp_json_encode(array_merge(['ok' => (bool) $zones, 'zonas' => (object) $zones], $meta));
     });
 }, 99);

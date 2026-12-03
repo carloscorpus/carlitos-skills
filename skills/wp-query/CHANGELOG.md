@@ -2,6 +2,16 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). Versionado semántico por skill; la versión vive en `metadata.version` de `SKILL.md`.
 
+## [1.2.5] - 2026-12-03
+
+### Corregido
+- **El `<head>` quedaba con los datos de la página anterior al cambiar el listado sin recargar.** De `/tag/rutinas/` a `/tag/viajes/` cambiaban la URL, el título y los artículos, pero no la canonical, la descripción ni los datos para compartir: algunos celulares usan la canonical al compartir y mandaban el enlace equivocado.
+  - **PHP:** función nueva `<prefijo>_query_head()`. Lee del `<head>` ya generado (con cualquier plugin de SEO o sin ninguno) la canonical, `robots`, `description`, `og:title`, `og:description`, `og:url`, `og:image` (con sus medidas, tipo, alt y `secure_url`), `twitter:title`, `twitter:description` y `twitter:image`. Van en `head` del JSON, sin entidades HTML y con las URLs sin `_wpq`. La meta robots es la de la página, no el `X-Robots-Tag` de la respuesta parcial.
+  - **JS:** `syncHead()` cambia cada etiqueta, la crea si falta y la quita si la página nueva no la trae, siempre con `setAttribute` y antes de `wp-query:update`. Vale al filtrar, paginar, cambiar de categoría o etiqueta y con el botón atrás. Si llega HTML en vez de JSON (una caché), lee los datos de ese HTML. Con un motor PHP anterior (sin `head`) no toca nada.
+- **"Cargar más" y el scroll infinito ya no cambian el título de la pestaña:** la URL no cambia, así que el título y el `<head>` siguen siendo los de la página.
+- Pruebas: `tests/motor.php` (con y sin canonical, comillas y tildes, URL con `_wpq`, comentarios y scripts, clave maliciosa de 1.2.4) y `check.mjs` (`syncHead` con un documento simulado y la misma lista de etiquetas en PHP y JS). En Chrome, con un sitio con Yoast: el `<head>` tras cada cambio es igual al de la misma URL recargada.
+- En cada proyecto: `install.mjs --overwrite inc/query/motor.php,src/js/modules/query.js` (cambian los dos), `pnpm build`, publicar y vaciar la caché. Si el tema tenía un arreglo propio que cambia la canonical en `wp-query:update`, quítalo: pisa la del motor.
+
 ## [1.2.4] - 2026-12-01
 
 ### Seguridad
