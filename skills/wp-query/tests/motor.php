@@ -12,6 +12,7 @@ define('HOUR_IN_SECONDS', 3600);
 
 function add_action(...$args) {}
 function add_filter(...$args) {}
+function get_option($name) { return $name === 'blog_charset' ? 'UTF-8' : false; }
 function get_theme_file_path($path = '') { return sys_get_temp_dir() . '/wp-query-sin-definiciones/' . ltrim($path, '/'); }
 function wp_unslash($value) { return is_string($value) ? stripslashes($value) : $value; }
 function sanitize_text_field($value) { return trim(preg_replace('/[\r\n\t ]+/', ' ', strip_tags((string) $value))); }
@@ -194,6 +195,35 @@ for ($i = 0; $i < 9; $i++) {
 check('varias pasadas de clean_url: quita solo _wpq y deja la clave igual', $url, '/p/?' . $encode($evil, 9) . '=1');
 $salida = demo_query_clean_html('<a href="' . str_replace('&', '&#038;', $url) . '&#038;_wpq=1">2</a>');
 check('varias pasadas + clean_html: sin comillas, espacios ni tabuladores', preg_match('/^<a href="[^"\s\']*">2<\/a>$/', $salida), 1);
+
+// ---------- Datos del <head> en la respuesta parcial ----------
+
+$page = function (string $head) { return '<!doctype html><html><head><title>x</title>' . $head . '</head><body><meta name="description" content="del cuerpo"></body></html>'; };
+check('head: con canonical, robots y datos de compartir', demo_query_head($page(
+    "<meta name='robots' content='index, follow' />"
+    . '<link rel="canonical" href="https://demo.test/tag/viajes/" /><meta property="og:url" content="https://demo.test/tag/viajes/">'
+    . '<meta name="twitter:title" content="Viajes"><meta name="twitter:card" content="summary"><link rel="next" href="/page/2/">'
+)), ['robots' => 'index, follow', 'canonical' => 'https://demo.test/tag/viajes/', 'og:url' => 'https://demo.test/tag/viajes/', 'twitter:title' => 'Viajes']);
+check('head: sin canonical (Yoast en una página noindex)', demo_query_head($page("<meta name='robots' content='noindex, follow' />")), ['robots' => 'noindex, follow']);
+check('head: comillas y tildes sin entidades', demo_query_head($page(
+    '<meta name="description" content="Sue&ntilde;o &quot;f&aacute;cil&quot; &#8211; mam&#225; &amp; beb&eacute;, aquí > allá">'
+    . "<meta property='og:title' content='Dijo \"hola\" y s&#039;adi&oacute;'>"
+)), ['description' => 'Sueño "fácil" – mamá & bebé, aquí > allá', 'og:title' => 'Dijo "hola" y s\'adió']);
+check('head: una entidad se decodifica una sola vez', demo_query_head($page('<meta name="description" content="&amp;lt;b&amp;gt;">')), ['description' => '&lt;b&gt;']);
+check('head: URLs sin _wpq', demo_query_head($page(
+    '<link rel="canonical" href="https://demo.test/p/?a=1&#038;_wpq=1"><meta property="og:url" content="https://demo.test/p/?_wpq=1&amp;b=2">'
+)), ['canonical' => 'https://demo.test/p/?a=1', 'og:url' => 'https://demo.test/p/?b=2']);
+check('head: un texto con _wpq no es una URL', demo_query_head($page('<meta name="description" content="¿Qué es ?_wpq=1?">')), ['description' => '¿Qué es ?_wpq=1?']);
+check('head: otro orden de atributos, mayúsculas, sin comillas y name en og', demo_query_head($page(
+    '<META content="uno" NAME="Description"><link href=https://demo.test/a/ rel=canonical><meta content="t" name="og:title">'
+)), ['description' => 'uno', 'canonical' => 'https://demo.test/a/', 'og:title' => 't']);
+check('head: la primera de las repetidas', demo_query_head($page('<meta property="og:image" content="/1.png"><meta property="og:image" content="/2.png">')), ['og:image' => '/1.png']);
+check('head: ignora comentarios, scripts y el cuerpo', demo_query_head($page(
+    '<!-- <meta name="description" content="comentada"> --><script>var a = \'</head><meta name="description" content="script">\';</script>'
+)), []);
+check('head: sin <head> no hay datos', demo_query_head('<div data-query="resultados"></div>'), null);
+$evilHead = demo_query_head($page('<link rel="canonical" href="' . esc_url('/p/?' . $encode($evil, 2) . '=1&_wpq=1') . '">'));
+check('head: clave maliciosa + _wpq no se decodifica', $evilHead, ['canonical' => '/p/?' . $encode($evil, 2) . '=1']);
 
 // ---------- Zonas de la respuesta parcial ----------
 

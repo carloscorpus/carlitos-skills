@@ -2,6 +2,11 @@
 
 Cambios del plugin completo. El detalle de cada skill está en `skills/<skill>/CHANGELOG.md`.
 
+## [1.45.2] - 2026-12-03
+
+### Corregido
+- `wp-query` 1.2.5: al cambiar el listado sin recargar también se actualizan la canonical, la meta robots, la descripción y los datos para compartir (antes quedaban los de la página anterior); "cargar más" ya no cambia el título. Detalle en `skills/wp-query/CHANGELOG.md`.
+
 ## [1.45.1] - 2026-12-01
 
 ### Seguridad

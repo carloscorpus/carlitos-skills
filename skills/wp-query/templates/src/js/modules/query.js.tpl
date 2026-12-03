@@ -10,6 +10,7 @@
  *     que guarda una copia por URL no mezcla el JSON con el HTML. Solo el parámetro dispara el JSON (el encabezado
  *     solo, sin _wpq, recibe la página: se leen sus zonas con DOMParser). Nunca llega a la barra del navegador;
  *   - la URL se actualiza (history) y el botón atrás vuelve al filtro anterior;
+ *   - con la URL cambian el título y los datos del <head> (canonical, robots, descripción y los de compartir);
  *   - "cargar más" e "infinito" agregan los resultados de la página siguiente;
  *   - mientras carga, la zona de resultados tiene aria-busy y al terminar se anuncia el total;
  *   - si algo falla, abre la URL como una página normal.
@@ -22,6 +23,11 @@ const HEADER = 'X-WP-Query';
 const PARAM = '_wpq';
 const DEBOUNCE = 300;
 const MAX_ITEMS = 50;
+// Etiquetas <meta> que cambian con el listado (además de la canonical). La misma lista que <prefijo>_query_head() del PHP.
+const HEAD_META = [
+    'robots', 'description', 'og:title', 'og:description', 'og:url', 'og:image', 'og:image:secure_url', 'og:image:width',
+    'og:image:height', 'og:image:type', 'og:image:alt', 'twitter:title', 'twitter:description', 'twitter:image',
+];
 
 // ---------- URL (funciones puras: las prueba tests/check.mjs) ----------
 
@@ -81,7 +87,47 @@ export function zonesFromHtml(html) {
         const name = element.getAttribute('data-query');
         if (name && !(name in zones)) zones[name] = element.outerHTML;
     }
-    return { ok: Object.keys(zones).length > 0, zonas: zones, titulo: doc.title };
+    return { ok: Object.keys(zones).length > 0, zonas: zones, titulo: doc.title, head: headFromDocument(doc) };
+}
+
+// ---------- <head> ----------
+
+const headTags = (doc, key) => [...doc.head.querySelectorAll(
+    key === 'canonical' ? 'link[rel~="canonical" i]' : `meta[name="${key}" i], meta[property="${key}" i]`,
+)];
+
+// Los datos del <head> de un documento: solo las etiquetas que trae (lo mismo que manda el motor en el JSON).
+export function headFromDocument(doc) {
+    const head = {};
+    for (const key of ['canonical', ...HEAD_META]) {
+        const value = headTags(doc, key)[0]?.getAttribute(key === 'canonical' ? 'href' : 'content');
+        if (typeof value === 'string') head[key] = value;
+    }
+    return head;
+}
+
+/*
+ * Deja el <head> como el de la página nueva: cambia cada etiqueta, la crea si falta y la quita si la página nueva no la
+ * trae (Yoast no pone canonical en las páginas noindex). Sin datos (un motor PHP anterior) no toca nada.
+ */
+export function syncHead(head, doc = document) {
+    if (!head || typeof head !== 'object') return;
+    for (const key of ['canonical', ...HEAD_META]) {
+        const isLink = key === 'canonical';
+        const [first, ...extra] = headTags(doc, key);
+        extra.forEach((element) => element.remove());
+        if (typeof head[key] !== 'string') {
+            first?.remove();
+            continue;
+        }
+        let element = first;
+        if (!element) {
+            element = doc.createElement(isLink ? 'link' : 'meta');
+            element.setAttribute(isLink ? 'rel' : key.startsWith('og:') ? 'property' : 'name', key);
+            doc.head.append(element);
+        }
+        element.setAttribute(isLink ? 'href' : 'content', head[key]);
+    }
 }
 
 // ---------- Estado ----------
@@ -195,7 +241,6 @@ function setBusy(busy) {
 }
 
 function done(url, data) {
-    if (data.titulo) document.title = data.titulo;
     const total = zone('total')?.textContent?.trim() ?? '';
     announce(total);
     document.dispatchEvent(new CustomEvent('wp-query:update', { detail: { url, total: data.total ?? null, zonas: Object.keys(data.zonas) } }));
@@ -214,6 +259,9 @@ async function load(rawUrl, { history = 'push', scroll = false } = {}) {
         if (history === 'push') window.history.pushState({ wpQuery: true }, '', url);
         if (history === 'replace') window.history.replaceState({ wpQuery: true }, '', url);
         if (scroll) zone('resultados')?.scrollIntoView({ behavior: reducedMotion() ? 'auto' : 'smooth', block: 'start' });
+        // Solo aquí: "cargar más" no cambia la URL, así que el título y el <head> siguen siendo los de la página.
+        if (data.titulo) document.title = data.titulo;
+        syncHead(data.head);
         done(url, data);
     } catch (error) {
         if (error.name === 'AbortError') return;
