@@ -11,7 +11,8 @@ defined('ABSPATH') || exit;
  *   inc/acf/seed/*.php    texto, imágenes y enlaces de cada página, de las opciones y de los contenidos de ejemplo
  *
  * Se ejecuta al activar el tema y desde Herramientas > Cargar contenido inicial. Es idempotente: cada grupo
- * de campos se carga una sola vez (queda una marca) y nunca pisa lo que el cliente ya editó.
+ * de campos se carga una sola vez (queda una marca) y nunca pisa lo que el cliente ya editó. Lo que el cliente
+ * borró, mandó a la papelera, renombró o quitó (páginas, ejemplos, términos, menús, logo) no se vuelve a crear.
  */
 
 // ---------- Menús y logo (en cada petición) ----------
@@ -66,6 +67,94 @@ add_action('acf/input/admin_head', '{{PREFIX}}_acf_admin_css');
 function {{PREFIX}}_acf_key(string $name): string
 {
     return 'field_' . substr(sha1('wp-acf:field:' . $name), 0, 13);
+}
+
+// Registro de lo que el motor ya creó o usó una vez: páginas, elementos de ejemplo, términos, menús y logo.
+// Lo que está en el registro no se vuelve a crear aunque el cliente lo haya borrado, mandado a la papelera,
+// renombrado o desasignado: lo que el cliente quita no vuelve solo. Una sola opción, sin autoload.
+//   'paginas'   => [clave de paginas.php => ID]
+//   'elementos' => [post_type => [id de la carga => ID]]
+//   'terminos'  => [taxonomía => [nombre de la carga => term_id]]
+//   'menus'     => [ubicación => ID del menú]
+//   'logo'      => ID del adjunto
+function {{PREFIX}}_acf_registro(?array $nuevo = null): array
+{
+    static $registro = null;
+    if ($registro === null) {
+        $registro = (array) get_option('_{{PREFIX}}_seed_registro', []);
+    }
+    if ($nuevo !== null) {
+        $registro = $nuevo;
+        update_option('_{{PREFIX}}_seed_registro', $registro, false);
+    }
+    return $registro;
+}
+
+// Anota en el registro: {{PREFIX}}_acf_recordar(['paginas', 'home'], 12).
+function {{PREFIX}}_acf_recordar(array $path, $value): void
+{
+    $registro = {{PREFIX}}_acf_registro();
+    $node     = &$registro;
+    foreach ($path as $part) {
+        if (!isset($node[$part]) || !is_array($node[$part])) {
+            $node[$part] = [];
+        }
+        $node = &$node[$part];
+    }
+    $node = $value;
+    unset($node);
+    {{PREFIX}}_acf_registro($registro);
+}
+
+// Lo anotado en el registro (null si nunca se anotó).
+function {{PREFIX}}_acf_recordado(array $path)
+{
+    $node = {{PREFIX}}_acf_registro();
+    foreach ($path as $part) {
+        if (!is_array($node) || !array_key_exists($part, $node)) {
+            return null;
+        }
+        $node = $node[$part];
+    }
+    return $node;
+}
+
+// ¿Esta entrada o página sigue viva? (no borrada del todo ni en la papelera)
+function {{PREFIX}}_acf_vivo(int $id): bool
+{
+    $status = $id ? get_post_status($id) : false;
+    return $status !== false && $status !== 'trash';
+}
+
+// Término de ejemplo de una carga: lo crea una sola vez y devuelve su ID (0 si no existe o se borró).
+// Se sigue por su ID, así uno renombrado es el mismo término y uno borrado no se vuelve a crear.
+function {{PREFIX}}_acf_term(string $name, string $taxonomy): int
+{
+    if ($name === '' || !taxonomy_exists($taxonomy)) {
+        return 0;
+    }
+
+    $known = {{PREFIX}}_acf_recordado(['terminos', $taxonomy, $name]);
+    if ($known !== null) {
+        $term = get_term((int) $known, $taxonomy);
+        return ($term && !is_wp_error($term)) ? (int) $term->term_id : 0;
+    }
+
+    // Sin registro (motor anterior a 1.14.1): por su nombre o por su slug (al renombrarlo el slug no cambia).
+    $found = term_exists($name, $taxonomy);
+    $id    = $found ? (int) (is_array($found) ? $found['term_id'] : $found) : 0;
+    if (!$id) {
+        $term = get_term_by('slug', sanitize_title($name), $taxonomy);
+        $id   = $term ? (int) $term->term_id : 0;
+    }
+    if (!$id) {
+        $made = wp_insert_term($name, $taxonomy);
+        $id   = is_wp_error($made) ? (int) $made->get_error_data('term_exists') : (int) $made['term_id'];
+    }
+    if ($id) {
+        {{PREFIX}}_acf_recordar(['terminos', $taxonomy, $name], $id);
+    }
+    return $id;
 }
 
 // Sube un archivo del tema (assets/...) a la biblioteca de medios una sola vez y devuelve su ID (0 si falla).
@@ -275,15 +364,33 @@ function {{PREFIX}}_acf_pages(): array
             continue;
         }
 
+        // Una página que el motor ya creó o usó y que el cliente borró o mandó a la papelera no se vuelve a crear.
+        $known = (int) {{PREFIX}}_acf_recordado(['paginas', (string) $key]);
+        if ($known && !{{PREFIX}}_acf_vivo($known)) {
+            $report[$key] = ['estado' => 'omitido (borrada o en la papelera)'];
+            continue;
+        }
+
         $id    = 0;
         $state = 'existente';
+        $path  = $parent_id ? get_page_uri($parent_id) . '/' . $slug : $slug;
         if ($front && $front_ok) {
             $id = $front_id;
         } elseif ($posts && $posts_ok) {
             $id = $posts_id;
+        } elseif ($known) {
+            $id = $known;
         } else {
-            $existing = get_page_by_path($parent_id ? get_page_uri($parent_id) . '/' . $slug : $slug);
-            if ($existing && $existing->post_status !== 'trash') {
+            $existing = get_page_by_path($path);
+            // Sin registro (motor anterior a 1.14.1): una página en la papelera también cuenta como borrada.
+            // WordPress le agrega "__trashed" al slug al mandarla a la papelera.
+            $trashed = ($existing && $existing->post_status === 'trash') ? $existing : get_page_by_path($path . '__trashed');
+            if ($trashed && $trashed->post_status === 'trash') {
+                {{PREFIX}}_acf_recordar(['paginas', (string) $key], (int) $trashed->ID);
+                $report[$key] = ['estado' => 'omitido (borrada o en la papelera)'];
+                continue;
+            }
+            if ($existing) {
                 $id = (int) $existing->ID;
             } elseif ($parent_id) {
                 // Una versión anterior del motor la creó en el primer nivel: se cuelga del padre sin tocar su contenido.
@@ -325,6 +432,7 @@ function {{PREFIX}}_acf_pages(): array
             }
         }
 
+        {{PREFIX}}_acf_recordar(['paginas', (string) $key], (int) $id);
         $ids[$key]    = (int) $id;
         $report[$key] = ['id' => (int) $id, 'estado' => $state];
     }
@@ -368,9 +476,7 @@ function {{PREFIX}}_acf_seed(array $seed, array $pages): array
 
     foreach ((array) ($seed['terms'] ?? []) as $taxonomy => $names) {
         foreach ((array) $names as $name) {
-            if (!term_exists((string) $name, (string) $taxonomy)) {
-                wp_insert_term((string) $name, (string) $taxonomy);
-            }
+            {{PREFIX}}_acf_term((string) $name, (string) $taxonomy);
         }
     }
 
@@ -390,14 +496,28 @@ function {{PREFIX}}_acf_seed(array $seed, array $pages): array
             continue;
         }
 
-        $found = get_posts([
+        // Un elemento que el motor ya creó una vez no se vuelve a crear, aunque esté en la papelera o borrado.
+        $known = (int) {{PREFIX}}_acf_recordado(['elementos', $post_type, $seed_id]);
+        if ($known && !{{PREFIX}}_acf_vivo($known)) {
+            $report['items'][$seed_id] = ['estado' => 'omitido (borrado o en la papelera)'];
+            continue;
+        }
+
+        // Sin registro (motor anterior a 1.14.1) se busca por su marca, también en la papelera.
+        $found = $known ? [$known] : get_posts([
             'post_type'      => $post_type,
-            'post_status'    => 'any',
+            'post_status'    => array_values(array_diff(get_post_stati(), ['auto-draft'])),
             'posts_per_page' => 1,
             'fields'         => 'ids',
             'meta_key'       => '_{{PREFIX}}_seed_id',
             'meta_value'     => $seed_id,
         ]);
+
+        if ($found && !{{PREFIX}}_acf_vivo((int) $found[0])) {
+            {{PREFIX}}_acf_recordar(['elementos', $post_type, $seed_id], (int) $found[0]);
+            $report['items'][$seed_id] = ['estado' => 'omitido (borrado o en la papelera)'];
+            continue;
+        }
 
         if ($found) {
             $post_id = (int) $found[0];
@@ -420,10 +540,16 @@ function {{PREFIX}}_acf_seed(array $seed, array $pages): array
             }
             update_post_meta($post_id, '_{{PREFIX}}_seed_id', $seed_id);
             foreach ((array) ($item['terms'] ?? []) as $taxonomy => $names) {
-                wp_set_object_terms($post_id, (array) $names, (string) $taxonomy);
+                // Por ID: un término renombrado sigue siendo el mismo; uno borrado no se vuelve a crear.
+                $term_ids = array_values(array_filter(array_map(
+                    fn($name) => {{PREFIX}}_acf_term((string) $name, (string) $taxonomy),
+                    (array) $names
+                )));
+                wp_set_object_terms($post_id, $term_ids, (string) $taxonomy);
             }
             $state = 'creado';
         }
+        {{PREFIX}}_acf_recordar(['elementos', $post_type, $seed_id], (int) $post_id);
 
         $report['items'][$seed_id] = [
             'estado' => $state,
@@ -443,7 +569,14 @@ function {{PREFIX}}_acf_menus(array $pages): array
     foreach ((array) ({{PREFIX}}_acf_site()['menus'] ?? []) as $location => $menu) {
         $assigned = get_nav_menu_locations();
         if (!empty($assigned[$location]) && wp_get_nav_menu_object($assigned[$location])) {
+            {{PREFIX}}_acf_recordar(['menus', (string) $location], (int) $assigned[$location]);
             $report[$location] = 'omitido (la ubicación ya tiene un menú)';
+            continue;
+        }
+        // Una ubicación que el motor ya configuró una vez no se vuelve a tocar: si el cliente quitó el menú
+        // o lo borró, es su decisión.
+        if ({{PREFIX}}_acf_recordado(['menus', (string) $location]) !== null) {
+            $report[$location] = 'omitido (ya se configuró antes; el cliente lo cambió)';
             continue;
         }
 
@@ -451,6 +584,7 @@ function {{PREFIX}}_acf_menus(array $pages): array
         $existing = wp_get_nav_menu_object($name);
         if ($existing) {
             set_theme_mod('nav_menu_locations', array_merge($assigned, [$location => (int) $existing->term_id]));
+            {{PREFIX}}_acf_recordar(['menus', (string) $location], (int) $existing->term_id);
             $report[$location] = 'asignado el menú existente';
             continue;
         }
@@ -493,6 +627,7 @@ function {{PREFIX}}_acf_menus(array $pages): array
         $add((array) ($menu['items'] ?? []), 0);
 
         set_theme_mod('nav_menu_locations', array_merge($assigned, [$location => (int) $menu_id]));
+        {{PREFIX}}_acf_recordar(['menus', (string) $location], (int) $menu_id);
         $report[$location] = ['menu' => (int) $menu_id, 'paginas_omitidas' => array_values(array_unique($skipped))];
     }
 
@@ -508,7 +643,14 @@ function {{PREFIX}}_acf_logo(): string
         return 'sin logo configurado';
     }
     if (get_theme_mod('custom_logo')) {
+        if ({{PREFIX}}_acf_recordado(['logo']) === null) {
+            {{PREFIX}}_acf_recordar(['logo'], (int) get_theme_mod('custom_logo'));
+        }
         return 'omitido (ya hay un logo)';
+    }
+    // Si el motor ya puso el logo una vez y el cliente lo quitó, no se vuelve a poner.
+    if ({{PREFIX}}_acf_recordado(['logo']) !== null) {
+        return 'omitido (ya se puso antes; el cliente lo quitó)';
     }
 
     $id = {{PREFIX}}_acf_attachment($file);
@@ -517,6 +659,7 @@ function {{PREFIX}}_acf_logo(): string
     }
 
     set_theme_mod('custom_logo', $id);
+    {{PREFIX}}_acf_recordar(['logo'], $id);
     return 'logo asignado';
 }
 
@@ -584,7 +727,7 @@ function {{PREFIX}}_acf_render_tool()
     ?>
     <div class="wrap">
         <h1><?= esc_html__('Cargar contenido inicial', '{{SLUG}}') ?></h1>
-        <p><?= esc_html__('Sincroniza los campos de ACF y carga el texto, las imágenes y los menús del diseño. Lo que ya se cargó o se editó no se vuelve a pisar.', '{{SLUG}}') ?></p>
+        <p><?= esc_html__('Sincroniza los campos de ACF y carga el texto, las imágenes y los menús del diseño. Lo que ya se cargó o se editó no se vuelve a pisar, y lo que se borró o se quitó no se vuelve a crear.', '{{SLUG}}') ?></p>
         <form method="post">
             <?php wp_nonce_field('{{PREFIX}}_acf_run'); ?>
             <?php submit_button(__('Cargar contenido', '{{SLUG}}'), 'primary', '{{PREFIX}}_acf_run'); ?>

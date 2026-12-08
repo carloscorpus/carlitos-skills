@@ -954,6 +954,67 @@ try {
         assert.equal(run('status.mjs', ['--target', theme((d) => rmSync(join(d, 'style.css')))]).code, 1);
     });
 
+    // ---------- Motor: lo que el cliente borra, renombra o quita no vuelve (necesita php) ----------
+
+    // En Windows php suele ser un .bat (Local): hace falta la shell para encontrarlo.
+    const runPhp = (args) => (process.platform === 'win32'
+        ? spawnSync(['php', ...args.map((a) => JSON.stringify(a))].join(' '), { encoding: 'utf8', shell: true })
+        : spawnSync('php', args, { encoding: 'utf8' }));
+    const php = runPhp(['-v']).status === 0;
+    const motorTest = php ? test : (name) => console.log(`skip ${name} (no hay php)`);
+    motorTest('motor: volver a cargar no pisa lo editado ni recrea lo borrado, renombrado o quitado', () => {
+        const dir = bare();
+        assert.equal(run('install.mjs', ['--target', dir, '--slug', 'demo-theme']).code, 0);
+        mkdirSync(join(dir, 'inc/acf/seed'), { recursive: true });
+        mkdirSync(join(dir, 'assets/img'), { recursive: true });
+        writeFileSync(join(dir, 'assets/img/logo.webp'), 'logo');
+        writeFileSync(join(dir, 'inc/acf/paginas.php'), `<?php
+return [
+    'home' => ['titulo' => 'Inicio', 'slug' => 'home', 'frente' => true, 'plantilla' => '', 'padre' => ''],
+    'nosotros' => ['titulo' => 'Nosotros', 'slug' => 'nosotros', 'frente' => false, 'plantilla' => 'pages/template-nosotros.php', 'padre' => ''],
+    'equipo' => ['titulo' => 'Equipo', 'slug' => 'equipo', 'frente' => false, 'plantilla' => '', 'padre' => ''],
+];
+`);
+        writeFileSync(join(dir, 'inc/acf/sitio.php'), `<?php
+return [
+    'menus' => ['principal' => ['nombre' => 'Menú principal', 'items' => [['titulo' => 'Inicio', 'pagina' => 'home']]]],
+    'logo'  => 'assets/img/logo.webp',
+];
+`);
+        writeFileSync(join(dir, 'inc/acf/seed/home.php'), "<?php\nreturn ['page' => 'home', 'fields' => ['home_hero' => ['titulo' => 'Texto del diseño']]];\n");
+        writeFileSync(join(dir, 'inc/acf/seed/producto.php'), `<?php
+return [
+    'post_type' => 'producto',
+    'terms' => ['categoria' => ['Sillas', 'Mesas']],
+    'items' => [
+        ['id' => 'silla', 'titulo' => 'Silla roja', 'terms' => ['categoria' => ['Sillas']]],
+        ['id' => 'mesa', 'titulo' => 'Mesa alta', 'terms' => ['categoria' => ['Mesas']]],
+    ],
+];
+`);
+        const r = runPhp([join(skillDir, 'tests/php/motor.php'), dir, 'demo_theme']);
+        assert.equal(r.status, 0, r.stdout + r.stderr);
+        const out = JSON.parse(r.stdout);
+        // Primera carga: crea todo.
+        assert.deepEqual(out.primera, { paginas: { home: 'creada', nosotros: 'creada', equipo: 'creada' }, productos: 2, menu: true, logo: out.primera.logo });
+        assert.ok(out.primera.logo > 0);
+        // Segunda carga, después de los cambios del cliente.
+        const s = out.segunda;
+        assert.equal(s.homeTexto, 'Texto del cliente', 'lo editado no se pisa');
+        assert.deepEqual(s.paginas, { home: 'existente', nosotros: 'omitido (borrada o en la papelera)', equipo: 'omitido (borrada o en la papelera)' });
+        assert.deepEqual([s.nosotros, s.equipo], [1, 0], 'ni la página en la papelera ni la borrada se crean de nuevo');
+        assert.deepEqual([s.silla, s.mesa], [1, 0], 'ni el ejemplo en la papelera ni el borrado se crean de nuevo');
+        assert.deepEqual(s.items, { silla: 'omitido (borrado o en la papelera)', mesa: 'omitido (borrado o en la papelera)' });
+        assert.deepEqual([s.sillas, s.asientos, s.mesas], [0, 1, 0], 'la categoría renombrada sigue siendo una y la borrada no vuelve');
+        assert.equal(s.menu, 0, 'el menú quitado no se vuelve a asignar');
+        assert.match(s.menuEstado, /ya se configuró antes/);
+        assert.equal(s.logo, 0, 'el logo quitado no se vuelve a poner');
+        assert.match(s.logoEstado, /ya se puso antes/);
+        // Proyecto con el motor anterior (sin registro): la página y el ejemplo en la papelera tampoco vuelven,
+        // y la categoría renombrada se reconoce por su slug.
+        assert.deepEqual(out.sinRegistro, { nosotros: 1, silla: 1, sillas: 0, estado: 'omitido (borrada o en la papelera)' });
+    });
+
     // ---------- Pantalla del admin: pestañas o clásica ----------
 
     // La portada con una segunda sección (servicios), para que haya más de una pestaña.
