@@ -2,6 +2,11 @@
 
 Cambios del plugin completo. El detalle de cada skill está en `skills/<skill>/CHANGELOG.md`.
 
+## [1.47.1] - 2026-12-08
+
+### Corregido
+- `wp-manual` 1.3.1: en el PDF horizontal, el encabezado de una hoja que junta varias secciones dice el número y el nombre de cada una («Inicio · 02 Hero · 03 Servicios»), no solo los números. Siempre queda en una línea: los nombres largos se acortan con «…». Detalle en `skills/wp-manual/CHANGELOG.md`.
+
 ## [1.47.0] - 2026-12-08
 
 ### Agregado
