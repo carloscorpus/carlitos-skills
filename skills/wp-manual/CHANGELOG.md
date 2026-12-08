@@ -2,6 +2,11 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). Versionado semántico por skill; la versión vive en `metadata.version` de `SKILL.md`.
 
+## [1.3.1] - 2026-12-08
+
+### Corregido
+- **Encabezado de las hojas juntadas (horizontal).** Antes mostraba solo los números («Prueba ACF · 02 · 03») y el cliente no sabía qué secciones eran. Ahora usa el mismo formato que una hoja suelta, con todas sus secciones: «Prueba ACF · 02 General · 03 Hero». Siempre queda en una línea. Si no entra, se acorta primero el nombre más largo, palabra por palabra y con «…» (nunca termina en «de», «y» y similares), y después las palabras sueltas, hasta 6 letras. Solo como último recurso quedan los números. El nombre completo sigue en el título de cada franja. Pasa en cualquier hoja juntada, con pestañas o sin ellas.
+
 ## [1.3.0] - 2026-12-08
 
 ### Agregado

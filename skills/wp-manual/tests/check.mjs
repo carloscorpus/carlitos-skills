@@ -17,6 +17,7 @@ import { PENDIENTE, incluido, inline, parseBorrador, skeleton } from '../scripts
 import { esLisa } from '../scripts/manual/capturas.mjs';
 import { loadExtras } from '../scripts/manual/extra.mjs';
 import { archivoDeOpciones, buildInventory, selectorDePlantilla } from '../scripts/manual/inventario.mjs';
+import { encabezadoJuntado } from '../scripts/manual/html.mjs';
 import { envState, normalizarUrl } from '../scripts/manual/proyecto.mjs';
 import { checkChapter } from '../scripts/manual/reglas.mjs';
 
@@ -433,6 +434,33 @@ add_action('acf/include_fields', function () {
         assert.equal(sin.code, 0, sin.stdout);
         assert.match(readFileSync(join(manual, 'salida', 'manual-horizontal.html'), 'utf8'), /"juntar":false/);
         assert.match(readFileSync(join(manual, 'salida', 'reporte.html'), 'utf8'), /omitido \(Incluir: no\)/);
+    });
+
+    test('hoja juntada: el encabezado nombra cada sección y se acorta para quedar en una línea', () => {
+        const partes = [
+            { num: '02', nombre: 'Hero' },
+            { num: '03', nombre: 'Servicios de logística y transporte' },
+            { num: '04', nombre: 'Preguntas frecuentes de los clientes' },
+            { num: '05', nombre: 'Contacto' },
+        ];
+        const hasta = (n) => (t) => t.length <= n;
+        // Cabe: mismo formato que una hoja suelta, con todas las secciones.
+        assert.equal(encabezadoJuntado('Inicio', partes.slice(0, 2), hasta(200)), 'Inicio · 02 Hero · 03 Servicios de logística y transporte');
+        // No cabe: se acorta primero el nombre más largo, con «…» y sin dejar «de» o «y» al final; los números siguen todos.
+        const corto = encabezadoJuntado('Inicio', partes, hasta(90));
+        assert.ok(corto.length <= 90, corto);
+        assert.match(corto, /^Inicio · 02 Hero · 03 Servicios[^·]*· 04 Preguntas[^·]*· 05 Contacto$/);
+        assert.match(corto, /…/);
+        assert.doesNotMatch(corto, /\b(de|y|los)…/);
+        // Muy poco espacio: las palabras sueltas se recortan sin bajar de 6 letras; si ni así, solo los números.
+        const minimo = encabezadoJuntado('Inicio', partes, hasta(70));
+        assert.ok(minimo.length <= 70, minimo);
+        assert.match(minimo, /02 Hero · 03 \S+ · 04 \S+ · 05 Contacto/);
+        assert.equal(encabezadoJuntado('Inicio', partes, hasta(30)), 'Inicio · 02 · 03 · 04 · 05');
+        // La función va dentro del HTML horizontal (se pasa al navegador) y el encabezado no se parte en dos líneas.
+        const fuente = readFileSync(join(skillDir, 'scripts', 'manual', 'html.mjs'), 'utf8');
+        assert.match(fuente, /\(\$\{ajustarHorizontal\}\)\(opts, log, \$\{encabezadoJuntado\}\)/);
+        assert.match(fuente, /\.doble \.top > b \{[^}]*white-space: nowrap/);
     });
 
     test('check: capturas lisas, solapes de build y una nota repetida', () => {

@@ -165,7 +165,7 @@ addEventListener('load', async () => {
     await document.fonts.ready;
     const opts = ${opts};
     const log = { juntadas: [], fallos: [] };
-    ${V ? `(${ajustarVertical})();` : `(${ajustarHorizontal})(opts, log);`}
+    ${V ? `(${ajustarVertical})();` : `(${ajustarHorizontal})(opts, log, ${encabezadoJuntado});`}
     const revision = (${numerarYRevisar})();
     document.body.dataset.revision = JSON.stringify({ ...revision, ...log });
     document.body.dataset.listo = '1';
@@ -177,6 +177,41 @@ ${paginas.join('\n').replace('@@INDICE@@', indiceHtml)}
 }
 
 // ---------- Funciones que corren en el navegador (se inyectan con toString: sin variables de afuera) ----------
+
+// Encabezado de una hoja juntada, en el mismo formato que una hoja suelta («Capítulo · 01 Sección») pero con
+// todas sus secciones: «Inicio · 02 Hero · 03 Servicios · 04 Contacto». `cabe(texto)` dice si entra en una
+// línea. Si no entra, acorta primero el nombre más largo palabra por palabra (con «…», sin dejar un «de» o
+// «y» colgando) y, si aún no entra, sus letras; el nombre completo sigue en el título de cada franja. Como
+// último recurso, solo los números. Pura: se prueba en Node y se pasa al navegador como argumento.
+export function encabezadoJuntado(titulo, partes, cabe) {
+    const SUELTAS = new Set(['a', 'al', 'con', 'de', 'del', 'e', 'el', 'en', 'la', 'las', 'lo', 'los', 'o', 'para', 'por', 'u', 'un', 'una', 'y']);
+    const MIN_LETRAS = 6;
+    const palabras = partes.map((p) => String(p.nombre ?? '').trim().split(/\s+/).filter(Boolean));
+    const cortado = partes.map(() => false);
+    const nombre = (i) => {
+        const t = palabras[i].join(' ').replace(/[\s,.;:·–-]+$/, '');
+        return cortado[i] && t ? `${t}…` : t;
+    };
+    const texto = () => [titulo, ...partes.map((p, i) => [p.num, nombre(i)].filter(Boolean).join(' '))].join(' · ');
+    const largo = (i) => palabras[i].join(' ').length;
+    for (let vuelta = 0; vuelta < 500 && !cabe(texto()); vuelta++) {
+        // El nombre más largo que aún tiene más de una palabra pierde la última (y las sueltas que queden al final).
+        let k = -1;
+        palabras.forEach((w, i) => { if (w.length > 1 && (k < 0 || largo(i) > largo(k))) k = i; });
+        if (k >= 0) {
+            palabras[k].pop();
+            while (palabras[k].length > 1 && SUELTAS.has(palabras[k][palabras[k].length - 1].toLowerCase())) palabras[k].pop();
+            cortado[k] = true;
+            continue;
+        }
+        // Todos de una palabra: se recorta la más larga, sin bajar de MIN_LETRAS.
+        palabras.forEach((w, i) => { if (w.length === 1 && w[0].length > MIN_LETRAS && (k < 0 || largo(i) > largo(k))) k = i; });
+        if (k < 0) return [titulo, ...partes.map((p) => p.num)].join(' · ');
+        palabras[k] = [palabras[k][0].slice(0, -1)];
+        cortado[k] = true;
+    }
+    return cabe(texto()) ? texto() : [titulo, ...partes.map((p) => p.num)].join(' · ');
+}
 
 // Vertical: las imágenes de cada sección ocupan el alto que deja el texto (tope 72% de la hoja).
 function ajustarVertical() {
@@ -199,7 +234,7 @@ function ajustarVertical() {
 
 // Horizontal: dónde va la imagen web en cada hoja de sección y, con `juntar` (por defecto), 2 a 4 secciones
 // seguidas del mismo capítulo en una sola hoja (franjas). Las medidas son px CSS.
-function ajustarHorizontal(opts, log) {
+function ajustarHorizontal(opts, log, encabezadoJuntado) {
     const INNER_H = 880; // alto útil de la hoja (1080 − 110 − 90)
     const LBL = 27; // rótulo «Dónde se edita» + margen
     const COL = 940; // columna izquierda
@@ -379,8 +414,6 @@ function ajustarHorizontal(opts, log) {
         const doble = document.createElement('section');
         doble.className = 'page doble';
         const top = A.p.querySelector(':scope > .top').cloneNode(true);
-        // El encabezado lleva solo los números; el nombre de cada sección va en su franja.
-        top.querySelector('b').textContent = `${A.titulo} · ${g.map((s) => s.parte.replace(/^(\d+) .*/, '$1')).join(' · ')}`;
         const cont = document.createElement('div');
         cont.className = 'franjas';
         doble.append(top, A.p.querySelector(':scope > .bottom').cloneNode(true), cont);
@@ -407,6 +440,10 @@ function ajustarHorizontal(opts, log) {
             cont.append(fr);
         });
         A.p.before(doble);
+        // Encabezado con el número y el nombre de cada sección, en una línea (se mide ya puesto en la hoja).
+        const b = top.querySelector('b');
+        const partes = g.map((s) => { const m = /^(\d+)\s+(.*)$/.exec(s.parte); return m ? { num: m[1], nombre: m[2] } : { num: s.parte, nombre: '' }; });
+        b.textContent = encabezadoJuntado(A.titulo, partes, (t) => { b.textContent = t; return b.scrollWidth <= b.clientWidth + 1; });
         if (rec) doble.append(rec);
         g.forEach((s) => s.p.remove());
         log.juntadas.push(`${A.titulo}: ${g.map((s) => s.parte).join(' + ')}`);
@@ -468,6 +505,8 @@ ${V
 .num-b { position: absolute; right: 30px; top: 30px; font: 500 18px Inter; }
 .top { position: absolute; left: ${V ? 70 : 80}px; right: ${V ? 70 : 80}px; top: 40px; display: flex; justify-content: space-between; gap: 40px; font: 500 16px/1 Inter; letter-spacing: .12em; text-transform: uppercase; border-bottom: 2px solid #000; padding-bottom: 14px; }
 .top b { font-weight: 700; text-align: right; }
+.doble .top > span { flex: none; }
+.doble .top > b { flex: 1 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; }
 .bottom { position: absolute; right: ${V ? 70 : 80}px; bottom: 28px; display: flex; align-items: center; gap: 20px; font: 500 16px Inter; }
 .marca { height: 22px; width: auto; display: block; }
 h2 { font: 400 ${V ? 42 : 46}px/1.1 'Archivo Black', sans-serif; text-transform: uppercase; margin: 0 0 16px; }
