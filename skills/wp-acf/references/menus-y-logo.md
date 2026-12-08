@@ -29,7 +29,7 @@ return [
 
 - The location keys are the ones of the "Menús" table (`principal`, `pie`, `legal`). The engine registers them (`register_nav_menus`) on every request. Remove or rename the scaffold's `primary` in `inc/setup.php` so the theme has the same locations as the spec, and print each menu where the table says (`header.php`, `footer.php`) with `wp_nav_menu(['theme_location' => 'principal', …])`.
 - The design's menu usually lives in a JS array (`menus`, `footLinks`): read it as data and translate it; never run it. Links to the design's own pages (`nosotros.html`) become `'pagina' => 'nosotros'`; the entries with `#` text in the design are subtitles without link.
-- The first time, the engine creates each menu with its items and assigns it to its location. A page that does not exist yet (not applied) is skipped and reported; load again after it is created. A location that already has a menu is left alone; so is a menu that already exists by name (it is only assigned).
+- The first time, the engine creates each menu with its items and assigns it to its location. A page that does not exist yet (not applied) is skipped and reported; load again after it is created. A location that already has a menu is left alone; so is a menu that already exists by name (it is only assigned). A location the engine configured once is never touched again, even if the client removed or deleted its menu; the same goes for a logo the client removed (engine 1.14.1, see "Idempotence" in carga-contenido.md).
 - Classes in `'clases'` are added to the menu item so the theme can style a subtitle or a button.
 
 ## Logo

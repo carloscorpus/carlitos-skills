@@ -2,6 +2,11 @@
 
 Cambios del plugin completo. El detalle de cada skill está en `skills/<skill>/CHANGELOG.md`.
 
+## [1.47.2] - 2026-12-08
+
+### Corregido
+- `wp-acf` 1.14.1: volver a presionar "Cargar contenido inicial" ya no recrea lo que el cliente borró, mandó a la papelera, renombró o quitó (páginas, elementos y categorías de ejemplo, el menú de una ubicación, el logo). Lo editado sigue sin pisarse. Se actualiza en cada proyecto con `install.mjs --overwrite inc/acf/runner.php`. Detalle en `skills/wp-acf/CHANGELOG.md`.
+
 ## [1.47.1] - 2026-12-08
 
 ### Corregido

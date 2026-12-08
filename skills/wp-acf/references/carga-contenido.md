@@ -73,8 +73,21 @@ return [
 ];
 ```
 
-The engine creates the missing terms and, for each item, the post (published), its terms and its fields. An item that already exists (by `id`) is never touched again.
+The engine creates the missing terms and, for each item, the post (published), its terms and its fields. An item that already exists (by `id`) is never touched again, and one the client trashed or deleted is not created again (see Idempotence).
 
 ## Idempotence
 
-Each group of fields is loaded once: the engine stores a marker (`_<prefix>_seed_<group>` on the page or item, an option for options pages). If the client edits a field, loading again does not overwrite it. A new section added later is loaded the next time. To force a reload, delete that marker.
+Each group of fields is loaded once: the engine stores a marker (`_<prefix>_seed_<group>` on the page or item, an option for options pages). If the client edits a field, or empties it, loading again does not overwrite it. A new section added later is loaded the next time. To force a reload, delete that marker.
+
+What the client removes does not come back (engine 1.14.1). The engine keeps a register of what it created or used once (option `_<prefix>_seed_registro`: pages, sample items, sample terms, menu locations, logo) and checks it before creating anything:
+
+| The client… | Loading again |
+|---|---|
+| sends a page to the trash or deletes it | does not create it again (`omitido (borrada o en la papelera)`); its sections are not loaded |
+| sends a sample item to the trash or deletes it | does not create it again (`omitido (borrado o en la papelera)`) |
+| renames a sample term | it is the same term (followed by its ID); the old name is not created again |
+| deletes a sample term | it is not created again; a new sample item simply goes without it |
+| removes the menu from its location, or deletes it | the location is left as it is (`omitido (ya se configuró antes…)`) |
+| removes the logo | it is not set again (`omitido (ya se puso antes…)`) |
+
+To bring something back, restore it from WordPress' trash, or delete its entry in the register. A project loaded with an engine older than 1.14.1 has no register: the first load with the new engine records what exists, and also recognizes a page or sample item in the trash and a renamed term (by its slug). What was deleted permanently before the update cannot be recognized and is created again.

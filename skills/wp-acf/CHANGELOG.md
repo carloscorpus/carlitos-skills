@@ -2,6 +2,14 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). Versionado semántico por skill; la versión vive en `metadata.version` de `SKILL.md`.
 
+## [1.14.1] - 2026-12-08
+
+### Corregido
+- **Lo que el cliente quita no vuelve al presionar otra vez "Cargar contenido inicial"** (motor `inc/acf/runner.php` 1.14.1). Antes, el motor buscaba cada cosa por su nombre o su slug y volvía a crear lo que no encontraba. Así volvían una página que el cliente había mandado a la papelera o borrado (con su contenido inicial), un elemento de ejemplo en la papelera o borrado, una categoría de ejemplo renombrada (con su nombre original), un menú quitado de su ubicación y un logo quitado. Ahora el motor guarda un registro de lo que creó o usó una vez (opción `_<prefijo>_seed_registro`, sin autoload) y no lo vuelve a crear ni a asignar. Los términos se siguen por su ID: renombrado sigue siendo el mismo. El informe dice `omitido (borrada o en la papelera)`, `omitido (ya se configuró antes…)` u `omitido (ya se puso antes…)`.
+- Lo editado sigue sin pisarse, igual que antes, y una sección nueva se sigue cargando. Para recuperar algo: restaurarlo desde la papelera de WordPress.
+- Un proyecto cargado con un motor anterior no tiene registro. La primera carga con el motor nuevo anota lo que existe y además reconoce una página o un ejemplo en la papelera y una categoría renombrada (por su slug). Lo que se borró del todo antes de actualizar no se puede reconocer. Actualízalo en cada proyecto con `install.mjs --overwrite inc/acf/runner.php`.
+- Prueba nueva del motor sobre un WordPress simulado (`tests/php/`): carga, cambios del cliente y segunda carga. Necesita `php`; sin él la prueba se salta y lo avisa.
+
 ## [1.14.0] - 2026-12-08
 
 ### Agregado
