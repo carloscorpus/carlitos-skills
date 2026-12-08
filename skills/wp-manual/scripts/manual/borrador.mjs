@@ -27,7 +27,18 @@ export const NATIVOS = [
 ];
 export const SECCION_NATIVA = 'wordpress';
 
+// Con pestañas (wp-acf "Pantalla ACF: pestañas") cada sección está en su pestaña, a la izquierda de los campos.
+const PESTANAS = 'A la izquierda de los campos hay una pestaña por sección, en el mismo orden que en la web: haz clic en la que quieras editar. Puedes cambiar varias pestañas; todo se guarda junto al hacer clic en **Actualizar**.';
+
 function llegarDefault(chapter) {
+    const steps = llegarBase(chapter);
+    if (!chapter.tabs) return steps;
+    // En una página, el paso "Baja: debajo del editor está cada sección" se cambia por el de las pestañas.
+    const i = steps.findIndex((s) => s.startsWith('Baja:'));
+    return i === -1 ? [...steps, PESTANAS] : steps.map((s, j) => (j === i ? `Baja hasta los campos, debajo del editor. ${PESTANAS}` : s));
+}
+
+function llegarBase(chapter) {
     if (chapter.kind === 'sitio') return ['En el menú de la izquierda entra a **Apariencia**.', 'Elige **Menús** o **Personalizar**, según lo que quieras cambiar.'];
     if (chapter.kind === 'opciones' && chapter.archive) return [`En el menú de la izquierda entra a **${chapter.where}**.`, `Aquí se editan los textos de la página **${chapter.archive.label}**.`];
     if (chapter.kind === 'opciones') return [`En el menú de la izquierda entra a **${chapter.where}**.`, 'Cada sección de la pantalla corresponde a una parte del sitio que se repite en todas las páginas.'];

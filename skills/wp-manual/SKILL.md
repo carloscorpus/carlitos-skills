@@ -2,7 +2,7 @@
 name: wp-manual
 description: 'Generate the client''s administration manual (PDF) of a WordPress theme whose content is managed with ACF Pro: login, general rules, site options, every page with its numbered fields (1, 2… 7.1, 2.5.1), posts and custom post types, menus and logo. Reads acf-json/ and the design-import/wp-acf specs, Claude drafts the texts in specs/manual/ for the user to review, then it takes read-only screenshots of the local site (admin with numbered fields + the web section as reference) and builds the PDF in landscape (16:9), portrait (A4) or both, plus a separate simple coverage report for the team. Use when the user asks for "manual", "manual de usuario", "manual del cliente", "manual de administración", "manual del admin", "documenta el admin", "cómo se administra la web", or at the end of a project after wp-acf.'
 metadata:
-  version: "1.2.0"
+  version: "1.3.0"
 ---
 
 # wp-manual

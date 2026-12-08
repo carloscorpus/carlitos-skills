@@ -310,10 +310,66 @@ function buildSection(section, errors, file, ctx) {
         instructions: '',
         required: 0,
         conditional_logic: 0,
-        wrapper: { width: '', class: '', id: '' },
-        layout: 'block',
+        wrapper: { width: '', class: ctx.screen === SCREEN_TABS ? SECTION_CLASS : '', id: '' },
+        layout: ctx.screen === SCREEN_TABS ? 'row' : 'block',
         sub_fields: subFields,
     };
+}
+
+// ---------- Pantalla del admin ----------
+
+// "pestañas": una pestaña a la izquierda por sección y etiquetas a la izquierda (como Rank Math).
+// "clásica": las secciones apiladas, como hasta wp-acf 1.13.0. Es solo pantalla: nombres, claves y datos no cambian.
+export const SCREEN_TABS = 'pestañas';
+export const SCREEN_CLASSIC = 'clásica';
+export const SECTION_CLASS = 'wpacf-seccion';
+
+// "Pestañas", "pestanas", "clásica", "clasica" -> el modo; otra cosa -> null.
+export function parseScreen(text) {
+    const value = unwrap(text ?? '').trim().toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+    if (value === 'pestanas') return SCREEN_TABS;
+    if (value === 'clasica') return SCREEN_CLASSIC;
+    return null;
+}
+
+// El modo de un grupo ya generado: con una pestaña de primer nivel o con la clase de sección, pestañas.
+export function screenOf(json) {
+    const fields = json?.fields ?? [];
+    return fields.some((f) => f.type === 'tab' || (f.wrapper?.class ?? '').split(/\s+/).includes(SECTION_CLASS)) ? SCREEN_TABS : SCREEN_CLASSIC;
+}
+
+// Qué modo usar: la etiqueta "Pantalla ACF" de _shared.md manda; sin ella se respeta lo que ya tiene el
+// acf-json/ del tema (un proyecto antiguo no cambia de pantalla al regenerar), y un proyecto nuevo usa pestañas.
+// `existing` son los JSON de grupos de campos que ya hay en acf-json/. Devuelve { screen, source } o { error }.
+export function decideScreen(label, existing = []) {
+    if (label !== undefined && unwrap(label).trim() !== '') {
+        const screen = parseScreen(label);
+        if (!screen) return { error: `"Pantalla ACF: ${unwrap(label).trim()}" no es válido en _shared.md: usa ${SCREEN_TABS} o ${SCREEN_CLASSIC}.` };
+        return { screen, source: 'etiqueta' };
+    }
+    if (existing.length) {
+        return { screen: existing.some((json) => screenOf(json) === SCREEN_TABS) ? SCREEN_TABS : SCREEN_CLASSIC, source: 'acf-json' };
+    }
+    return { screen: SCREEN_TABS, source: 'nuevo' };
+}
+
+// Una pestaña (a la izquierda) antes de cada sección, si la página tiene más de una.
+function withTabs(sections, fields) {
+    if (fields.length < 2) return fields;
+    return fields.flatMap((field, i) => [{
+        key: keyOf('tab', sections[i].group),
+        label: field.label,
+        name: '',
+        'aria-label': '',
+        type: 'tab',
+        instructions: '',
+        required: 0,
+        conditional_logic: 0,
+        wrapper: { width: '', class: '', id: '' },
+        placement: 'left',
+        endpoint: 0,
+        selected: 0,
+    }, field]);
 }
 
 // ---------- Ubicación ----------
@@ -373,7 +429,7 @@ function urlsOf(name, specs, errors) {
     return out;
 }
 
-export function buildAll({ pages, dynamic, all = pages }) {
+export function buildAll({ pages, dynamic, all = pages, screen = SCREEN_CLASSIC }) {
     const errors = [];
     const groups = [];
     const options = new Map();
@@ -406,7 +462,9 @@ export function buildAll({ pages, dynamic, all = pages }) {
         const content = unwrap(page.labels.Contenido ?? '');
         if (content && content !== 'ninguno') used.add(content);
 
-        const fields = groupedSections(page).map((section) => buildSection(section, errors, page.file, { dynamic, used, allNames }));
+        const sections = groupedSections(page);
+        const sectionFields = sections.map((section) => buildSection(section, errors, page.file, { dynamic, used, allNames, screen }));
+        const fields = screen === SCREEN_TABS ? withTabs(sections, sectionFields) : sectionFields;
         groups.push({
             page: page.slug,
             json: {
@@ -614,6 +672,7 @@ export function flattenGroup(json) {
         }
     };
     for (const section of json.fields ?? []) {
+        if (section.type === 'tab') continue; // una pestaña de primer nivel solo ordena la pantalla
         out.set(section.name, { type: section.type, required: false });
         walk(section.sub_fields ?? [], section.name, '');
         // Los hijos de un grupo de sección cuelgan de "<sección>_<campo>", no de "<sección>.<campo>".

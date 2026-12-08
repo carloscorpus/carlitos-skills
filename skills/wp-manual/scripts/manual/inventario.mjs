@@ -6,7 +6,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { detectTheme } from '../lib/tema.mjs';
 import { hasSpecs, loadSpecs } from '../lib/specs.mjs';
-import { flatten, locationsOf, readAcfJson, sectionsOf } from './acf.mjs';
+import { flatten, hasTabs, locationsOf, readAcfJson, sectionsOf } from './acf.mjs';
 import { camposConHelper, camposPorCodigo, resolverPieza, templateParts } from './php.mjs';
 
 const slug = (text) => String(text).normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
@@ -188,7 +188,7 @@ export function buildInventory(target) {
     const chapterOf = (props, group) => {
         const sections = withHighlights(sectionsOf(group)).filter((s) => s.fields.length);
         const fields = sections.reduce((n, s) => n + flatten(s.fields).length, 0);
-        return { ...props, group: group.key, groupTitle: group.title, sections, fields };
+        return { ...props, group: group.key, groupTitle: group.title, sections, fields, ...(hasTabs(group) ? { tabs: true } : {}) };
     };
 
     // Páginas de opciones (con su ruta en el menú del admin).

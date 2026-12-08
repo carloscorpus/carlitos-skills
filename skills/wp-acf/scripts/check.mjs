@@ -20,8 +20,9 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { fail, toList } from './lib/common.mjs';
-import { buildAll, flattenGroup, locationFor } from './lib/acf-build.mjs';
-import { hasSpecs, lineSplits, loadSpecs, normalizeText, phpLiterals, phpTexts, read, unwrap } from './lib/specs.mjs';
+import { buildAll, decideScreen, flattenGroup, locationFor, SCREEN_CLASSIC, screenOf } from './lib/acf-build.mjs';
+import { existingGroups } from './lib/acf-json.mjs';
+import { hasSpecs, labels, lineSplits, loadSpecs, normalizeText, phpLiterals, phpTexts, read, unwrap } from './lib/specs.mjs';
 
 let args;
 try {
@@ -53,7 +54,12 @@ const states = toList(args.states);
 const { pages, dynamic, all } = loadSpecs(specsDir, { states, wanted: args.page === undefined ? null : toList(args.page) });
 if (!pages.length) fail(1, `Ninguna página con estado ${states.join(' o ')}.`);
 
-const built = buildAll({ pages, dynamic, all });
+// La misma pantalla que elegiría generate.mjs (pestañas o clásica): así no se comparan pestañas que no tocan.
+const shown = labels(read(join(specsDir, '_shared.md')))['Pantalla ACF'];
+const decided = decideScreen(shown, existingGroups(outDir));
+if (decided.error) error('_shared.md', decided.error);
+const screen = decided.screen ?? SCREEN_CLASSIC;
+const built = buildAll({ pages, dynamic, all, screen });
 for (const e of built.errors) error(e.file, e.message);
 for (const w of built.warnings) warn(w.file, w.message);
 
@@ -120,6 +126,7 @@ for (const item of built.groups) {
     }
     for (const name of actual.keys()) if (!expected.has(name)) error(where, `El campo ${name} está en el JSON pero no en el spec.`);
     if (JSON.stringify(json.location) !== JSON.stringify(item.json.location)) error(where, 'La ubicación del JSON no coincide con la "Ubicación" del spec.');
+    if (screenOf(json) !== screenOf(item.json)) warn(where, `La pantalla del admin es ${screenOf(json)} y "Pantalla ACF" pide ${screen}: corre generate.mjs (solo cambia la pantalla, no los datos).`);
 }
 for (const item of built.postTypes) {
     const json = find(item, `el tipo de contenido ${item.content}`);

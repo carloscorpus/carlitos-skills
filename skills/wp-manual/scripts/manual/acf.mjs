@@ -59,6 +59,9 @@ export function numberFields(fields, prefix = '') {
 // Lista plana (en orden) de un árbol numerado.
 export const flatten = (items) => items.flatMap((item) => [item, ...flatten(item.sub ?? [])]);
 
+// ¿El grupo muestra sus secciones en pestañas (wp-acf con "Pantalla ACF: pestañas")? Una pestaña de primer nivel.
+export const hasTabs = (group) => (group.fields ?? []).some((f) => f.type === 'tab');
+
 // Secciones de un grupo. Si todos los campos visibles de primer nivel son `group` (la convención de
 // design-import: un group por sección, `home_hero`), cada uno es una sección y sus campos se numeran desde 1.
 // Si no, el grupo completo es una sola sección.

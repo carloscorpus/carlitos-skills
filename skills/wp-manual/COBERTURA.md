@@ -25,7 +25,8 @@ Qué cubre el manual, qué cubre a medias y qué falta. Cada versión que cambia
 | 🟡 | Referencia web por sección | 1.1.0 | Páginas: la raíz de la plantilla de la sección (`id`, `data-`, clase) y, si no, la sección de `<main>` en esa posición (aunque esté dentro de un `div`); opciones: aviso, pie y header por nombre. Avisa si dos secciones caen en el mismo elemento. Sin animaciones y con lo sticky o invisible a la vista. Corta en una pantalla. |
 | 🟡 | Listas sin filas | 1.0.0 | No se ven en la captura (no se agregan filas para no tocar el formulario); el texto sí va. |
 | 🟡 | `flexible_content` | 1.0.0 | Se numeran los campos de todos los bloques; la captura solo muestra los bloques que existan. |
-| 🟡 | Pestañas de ACF (`tab`) | 1.0.0 | No llevan número; solo se ve la pestaña abierta. |
+| ✅ | Pestañas de sección de `wp-acf` (una por sección, a la izquierda) | 1.3.0 | Se abre la pestaña de cada sección antes de capturarla; «Cómo llegar» explica las pestañas. |
+| 🟡 | Pestañas de ACF (`tab`) dentro de una sección | 1.0.0 | No llevan número; solo se ve la pestaña abierta. |
 | 🟡 | Campos de taxonomías (categorías con campos ACF) | 1.0.0 | Aparecen en el reporte como no cubiertos. |
 | ⬜ | WooCommerce (productos, variaciones, pedidos, cupones) | — | Solo cuando el proyecto lo usa. |
 | ⬜ | Ayuda dentro del admin (widget con el PDF y pestaña «Ayuda» por pantalla) | — | Reutilizaría los mismos borradores. |

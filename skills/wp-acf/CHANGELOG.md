@@ -2,6 +2,14 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). Versionado semántico por skill; la versión vive en `metadata.version` de `SKILL.md`.
 
+## [1.14.0] - 2026-12-08
+
+### Agregado
+- **Pantalla con pestañas, como Rank Math.** En una página con 2 o más secciones, cada sección va en su pestaña a la izquierda (campo `tab`, `placement: left`), y dentro la etiqueta queda a la izquierda y el campo a la derecha (`layout: row` en el `group` de la sección, con la clase `wpacf-seccion`). Una página con una sola sección no lleva pestaña, solo las etiquetas a la izquierda. Solo cambia la pantalla: los nombres, las claves, `get_field()`, las cargas y lo guardado son los mismos.
+- **`- **Pantalla ACF:** pestañas | clásica`** en `specs/_shared.md`. Sin la etiqueta, un tema que ya tiene grupos en `acf-json/` se queda como está (un proyecto anterior sigue en clásica aunque se regenere, con un aviso de cómo cambiarlo) y un proyecto nuevo usa pestañas. Un valor desconocido es código `4`. Cambiar de pantalla reescribe los grupos: salen como conflicto y se pasan con `--overwrite`.
+- `generate.mjs` devuelve `screen` y `screenSource` (`etiqueta`, `acf-json`, `nuevo`); `status.mjs` devuelve `screen`; `check.mjs` no cuenta las pestañas como secciones y avisa si un grupo tiene la otra pantalla.
+- Motor `inc/acf/runner.php` 1.14.0: CSS del admin (`acf/input/admin_head`) que esconde el título de la sección cuando ya está en la pestaña. Solo toca las secciones con la clase `wpacf-seccion`; la pantalla clásica no cambia. Con el motor anterior las pestañas funcionan igual, solo se ve el título repetido. Actualízalo con `install.mjs --overwrite inc/acf/runner.php`.
+
 ## [1.13.0] - 2026-11-17
 
 Correcciones que pidió un proyecto con cursos, cuenta de usuario, administrador y WooCommerce, que usaba atajos a mano mientras tanto.

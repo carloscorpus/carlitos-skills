@@ -46,6 +46,20 @@ function {{PREFIX}}_acf_setup_site()
 // Prioridad 20: corre después del setup del tema (10), así ve su custom-logo.
 add_action('after_setup_theme', '{{PREFIX}}_acf_setup_site', 20);
 
+// ---------- Pantalla con pestañas (solo admin) ----------
+
+// Con "Pantalla ACF: pestañas" cada sección lleva la clase wpacf-seccion y su nombre ya está en la pestaña de la
+// izquierda: se esconde el título repetido y el borde del grupo. Sin esa clase (pantalla clásica) no cambia nada.
+function {{PREFIX}}_acf_admin_css()
+{
+    echo '<style id="wpacf-seccion">'
+        . '.acf-field.wpacf-seccion{padding:0;border:0}'
+        . '.acf-field.wpacf-seccion>.acf-label{display:none}'
+        . '.acf-field.wpacf-seccion>.acf-input>.acf-fields{border:0}'
+        . '</style>';
+}
+add_action('acf/input/admin_head', '{{PREFIX}}_acf_admin_css');
+
 // ---------- Utilidades ----------
 
 // Misma clave que genera wp-acf (generate.mjs): depende solo del nombre del campo.
