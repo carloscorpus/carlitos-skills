@@ -2,6 +2,12 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). Versionado semántico por skill; la versión vive en `metadata.version` de `SKILL.md`.
 
+## [1.3.0] - 2026-12-08
+
+### Agregado
+- **Pantalla con pestañas de `wp-acf` 1.14.0** (una pestaña por sección a la izquierda): `capture.mjs` hace clic en la pestaña de cada sección antes de numerarla y capturarla, y las capturas de las reglas generales (campo obligatorio, filas, imagen) buscan en todas las pestañas. Sin pestañas (pantalla clásica, proyectos anteriores) todo sigue igual.
+- «Cómo llegar» de un capítulo con pestañas explica que hay una pestaña por sección y que los cambios de todas se guardan juntos con **Actualizar**. Los borradores ya escritos conservan su texto. El inventario marca el capítulo con `tabs: true`.
+
 ## [1.2.0] - 2026-12-01
 
 Lo aprendido en el manual de Lumenti, donde hicieron falta dos scripts propios del tema para envolver la skill. Con 1.2.0 sale el mismo manual sin ellos: 90 páginas, 14 hojas con secciones juntas y 0 solapes.

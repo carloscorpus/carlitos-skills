@@ -953,6 +953,126 @@ try {
         assert.match(r.json.next[0], /Actualizar el motor \(instalado 0\.9\.0/);
         assert.equal(run('status.mjs', ['--target', theme((d) => rmSync(join(d, 'style.css')))]).code, 1);
     });
+
+    // ---------- Pantalla del admin: pestañas o clásica ----------
+
+    // La portada con una segunda sección (servicios), para que haya más de una pestaña.
+    const twoSections = all(
+        change('specs/home.md', '- **Secciones (en orden):** hero', '- **Secciones (en orden):** hero, servicios'),
+        (dir) => writeFileSync(join(dir, 'specs/home.md'), `${readFileSync(join(dir, 'specs/home.md'), 'utf8').replace(/\r\n/g, '\n')}
+## Sección: servicios
+
+- **Origen:** \`index.html\` líneas 22-30
+- **Destino:** \`template-parts/pages/home/servicios.php\`
+- **Grupo:** \`home_servicios\`
+- **Skill:** ninguna
+- **Estado:** aplicado
+
+**Campos ACF**
+
+| Campo | Tipo | Descripción | Valor actual | Requerido |
+|---|---|---|---|---|
+| \`home_servicios_titulo\` | text | Título de la sección. | Servicios | sí |
+| \`home_servicios_items\` | repeater | Servicios | — | no |
+| \`home_servicios_items.nombre\` | text | Nombre del servicio. | — | sí |
+`),
+    );
+    const screenLabel = (value) => change('specs/_shared.md', '## Alcance', `- **Pantalla ACF:** ${value}\n\n## Alcance`);
+    const homeGroup = (dir, r) => readJson(dir, r.json.files.find((f) => f.kind === 'group' && f.name === 'home').rel);
+    // Nombre, clave y tipo de cada campo (sin las pestañas): lo que lee get_field() y donde se guardan los datos.
+    const dataFields = (fields) => fields.filter((f) => f.type !== 'tab')
+        .flatMap((f) => [`${f.key} ${f.name} ${f.type}`, ...dataFields(f.sub_fields ?? [])]);
+
+    test('pantalla: un proyecto nuevo usa pestañas a la izquierda, una por sección, y etiquetas a la izquierda', () => {
+        const dir = theme(twoSections);
+        const r = run('generate.mjs', ['--target', dir]);
+        assert.equal(r.code, 0, r.stdout);
+        assert.equal(r.json.screen, 'pestañas');
+        assert.equal(r.json.screenSource, 'nuevo');
+        const group = homeGroup(dir, r);
+        assert.deepEqual(group.fields.map((f) => f.type), ['tab', 'group', 'tab', 'group']);
+        assert.deepEqual(group.fields.filter((f) => f.type === 'tab').map((f) => [f.label, f.placement, f.name]), [['Hero', 'left', ''], ['Servicios', 'left', '']]);
+        for (const section of group.fields.filter((f) => f.type === 'group')) {
+            assert.equal(section.layout, 'row');
+            assert.equal(section.wrapper.class, 'wpacf-seccion');
+        }
+        // Una página de una sola sección no lleva pestaña, pero sí las etiquetas a la izquierda.
+        const producto = readJson(dir, r.json.files.find((f) => f.kind === 'group' && f.name === 'producto').rel);
+        assert.deepEqual(producto.fields.map((f) => f.type), ['group']);
+        assert.equal(producto.fields[0].layout, 'row');
+        // Las pestañas no cuentan como campos.
+        const classic = run('generate.mjs', ['--target', theme(all(twoSections, screenLabel('clásica'))), '--dry-run']);
+        assert.equal(r.json.fields, classic.json.fields);
+    });
+
+    test('pantalla: pestañas y clásica tienen los mismos nombres y claves (los datos no cambian)', () => {
+        const tabs = theme(twoSections);
+        const classic = theme(all(twoSections, screenLabel('clasica')));
+        const a = run('generate.mjs', ['--target', tabs]);
+        const b = run('generate.mjs', ['--target', classic]);
+        assert.equal(b.json.screen, 'clásica');
+        assert.equal(b.json.screenSource, 'etiqueta');
+        assert.deepEqual(dataFields(homeGroup(tabs, a).fields), dataFields(homeGroup(classic, b).fields));
+        const plain = homeGroup(classic, b);
+        assert.deepEqual(plain.fields.map((f) => f.type), ['group', 'group']);
+        assert.equal(plain.fields[0].layout, 'block');
+        assert.equal(plain.fields[0].wrapper.class, '');
+    });
+
+    test('pantalla: un proyecto con acf-json sin pestañas sigue en clásica al regenerar, con aviso; la etiqueta lo cambia', () => {
+        const dir = theme(all(twoSections, screenLabel('clásica')));
+        assert.equal(run('generate.mjs', ['--target', dir]).code, 0);
+        // Sin etiqueta (proyecto anterior a las pestañas): no cambia nada, ni siquiera un archivo.
+        change('specs/_shared.md', '- **Pantalla ACF:** clásica\n\n', '')(dir);
+        const again = run('generate.mjs', ['--target', dir]);
+        assert.equal(again.code, 0, again.stdout);
+        assert.equal(again.json.screen, 'clásica');
+        assert.equal(again.json.screenSource, 'acf-json');
+        assert.deepEqual(again.json.written.filter((rel) => rel.startsWith('acf-json/')), []);
+        assert.ok(again.json.warnings.some((w) => /Pantalla ACF:\*\* pestañas/.test(w.message)), again.stdout);
+        assert.equal(run('check.mjs', ['--target', dir]).code, 0);
+        // Con la etiqueta pasa a pestañas: el JSON distinto es un conflicto que se resuelve con --overwrite.
+        screenLabel('pestañas')(dir);
+        const conflict = run('generate.mjs', ['--target', dir]);
+        assert.equal(conflict.code, 2, conflict.stdout);
+        const home = conflict.json.files.find((f) => f.kind === 'group' && f.name === 'home').rel;
+        const checkBefore = run('check.mjs', ['--target', dir]);
+        assert.ok(checkBefore.json.warnings.some((w) => /pantalla del admin es clásica/i.test(w.message)), checkBefore.stdout);
+        const done = run('generate.mjs', ['--target', dir, '--overwrite', conflict.json.conflicts.join(',')]);
+        assert.equal(done.code, 0, done.stdout);
+        assert.equal(homeGroup(dir, done).fields[0].type, 'tab');
+        assert.ok(conflict.json.conflicts.includes(home));
+        // Ya con pestañas en acf-json, sin etiqueta se mantienen y sin aviso.
+        change('specs/_shared.md', '- **Pantalla ACF:** pestañas\n\n', '')(dir);
+        const kept = run('generate.mjs', ['--target', dir]);
+        assert.equal(kept.json.screen, 'pestañas');
+        assert.ok(!kept.json.warnings.some((w) => /Pantalla ACF/.test(w.message)), kept.stdout);
+    });
+
+    test('pantalla: check pasa con pestañas y no cuenta las pestañas como campos; status dice el modo', () => {
+        const dir = theme(twoSections);
+        assert.equal(run('generate.mjs', ['--target', dir]).code, 0);
+        const c = run('check.mjs', ['--target', dir]);
+        assert.equal(c.code, 0, c.stdout);
+        assert.ok(!c.json.errors.length, c.stdout);
+        assert.ok(!c.json.warnings.some((w) => /pantalla|está en el JSON/i.test(w.message)), c.stdout);
+        const s = run('status.mjs', ['--target', dir]);
+        assert.deepEqual(s.json.screen, { screen: 'pestañas', source: 'acf-json' });
+    });
+
+    test('pantalla: un valor de "Pantalla ACF" que no existe es un error', () => {
+        const r = run('generate.mjs', ['--target', theme(screenLabel('lateral'))]);
+        assert.equal(r.code, 4, r.stdout);
+        assert.match(messages(r), /Pantalla ACF: lateral/);
+    });
+
+    test('install: el motor esconde el título repetido solo en las secciones con pestañas', () => {
+        const dir = bare();
+        run('install.mjs', ['--target', dir, '--slug', 'demo-theme']);
+        const runner = readFileSync(join(dir, 'inc/acf/runner.php'), 'utf8');
+        assert.match(runner, /add_action\('acf\/input\/admin_head', '\w+_acf_admin_css'\)/);
+        assert.match(runner, /\.acf-field\.wpacf-seccion>\.acf-label\{display:none\}/);
+    });
 } finally {
     rmSync(tmp, { recursive: true, force: true });
 }

@@ -2,6 +2,12 @@
 
 Cambios del plugin completo. El detalle de cada skill está en `skills/<skill>/CHANGELOG.md`.
 
+## [1.47.0] - 2026-12-08
+
+### Agregado
+- `wp-acf` 1.14.0: pantalla del admin con una pestaña por sección a la izquierda y las etiquetas a la izquierda, como Rank Math. Solo cambia la pantalla: los nombres, las claves y los datos son los mismos. Los proyectos nuevos la usan; los que ya tienen `acf-json/` se quedan como están hasta poner `Pantalla ACF: pestañas` en `_shared.md`. Detalle en `skills/wp-acf/CHANGELOG.md`.
+- `wp-manual` 1.3.0: con pestañas abre la de cada sección antes de capturarla y «Cómo llegar» las explica; sin pestañas sigue igual. Detalle en `skills/wp-manual/CHANGELOG.md`.
+
 ## [1.46.0] - 2026-12-08
 
 ### Agregado

@@ -180,6 +180,37 @@ async function capturaAdmin(page, locator, file) {
     return (await lisa(file)) ? { file, lisa: true } : { file };
 }
 
+// Pestañas de ACF (wp-acf "Pantalla ACF: pestañas"): una sección en otra pestaña está escondida. Si el campo
+// de `selector` no se ve, hace clic en la pestaña que lo precede. Sin pestañas no hace nada (pantalla clásica).
+async function abrirPestana(page, selector) {
+    const key = await page.evaluate((sel) => {
+        const field = document.querySelector(sel);
+        if (!field || field.offsetParent !== null) return null;
+        let prev = field.previousElementSibling;
+        while (prev && !prev.matches('.acf-field-tab')) prev = prev.previousElementSibling;
+        return prev?.dataset.key ?? null;
+    }, selector);
+    if (!key) return false;
+    const button = page.locator(`.acf-tab-button[data-key="${key}"]`).first();
+    if (!(await button.count())) return false;
+    await button.click();
+    await page.locator(selector).first().waitFor({ state: 'visible', timeout: 5000 }).catch(() => {});
+    await page.waitForTimeout(300);
+    return true;
+}
+
+// Busca un campo visible (`make()` devuelve el locator); si no está en la pestaña abierta, prueba las demás.
+async function enAlgunaPestana(page, make) {
+    if (await make().count()) return make();
+    const buttons = page.locator('.acf-tab-button');
+    for (let i = 0; i < (await buttons.count()); i++) {
+        await buttons.nth(i).click().catch(() => {});
+        await page.waitForTimeout(200);
+        if (await make().count()) return make();
+    }
+    return make();
+}
+
 // Numera los campos dentro de `root` (en el navegador) igual que numberFields() en el acf-json.
 async function numerar(page, rootSelector) {
     return page.evaluate((selector) => {
@@ -502,6 +533,7 @@ for (const chapter of chapters) {
     for (const section of chapter.sections) {
         const single = section.name === chapter.group;
         const selector = single ? `#acf-${chapter.group}` : `.acf-postbox .acf-field[data-name="${section.name}"]`;
+        if (!single) await abrirPestana(page, selector);
         const numeros = await numerar(page, selector);
         if (!numeros) { avisos.push(`${chapter.id} ${section.name}: no se encontró en la pantalla de edición.`); continue; }
         const file = `${chapter.id}-${section.name}.png`;
@@ -555,7 +587,7 @@ if (reglasPage) {
         await page.locator('#submitdiv').screenshot({ path: shot('regla-actualizar.png') });
         mapa.comunes.actualizar = 'regla-actualizar.png';
     }
-    const req = page.locator('.acf-field.is-required[data-type="text"]:visible').first();
+    const req = await enAlgunaPestana(page, () => page.locator('.acf-field.is-required[data-type="text"]:visible').first());
     if (await req.count()) {
         await req.evaluate((field) => {
             field.querySelector('input').value = '';
@@ -570,7 +602,7 @@ if (reglasPage) {
         await req.screenshot({ path: shot('regla-obligatorio.png') });
         mapa.comunes.obligatorio = 'regla-obligatorio.png';
     }
-    const rep = page.locator('.acf-field[data-type="repeater"]:visible').filter({ has: page.locator('.acf-row:not(.acf-clone)') }).first();
+    const rep = await enAlgunaPestana(page, () => page.locator('.acf-field[data-type="repeater"]:visible').filter({ has: page.locator('.acf-row:not(.acf-clone)') }).first());
     if (await rep.count()) {
         await rep.evaluate((field) => field.querySelectorAll('.acf-row:not(.acf-clone)').forEach((row) => row.classList.add('-collapsed')));
         await rep.scrollIntoViewIfNeeded();
@@ -578,7 +610,7 @@ if (reglasPage) {
         await rep.screenshot({ path: shot('regla-filas.png') });
         mapa.comunes.filas = 'regla-filas.png';
     }
-    const img = page.locator('.acf-field[data-type="image"]:visible').filter({ has: page.locator('.image-wrap img:visible') }).first();
+    const img = await enAlgunaPestana(page, () => page.locator('.acf-field[data-type="image"]:visible').filter({ has: page.locator('.image-wrap img:visible') }).first());
     if (await img.count()) {
         await img.scrollIntoViewIfNeeded();
         await img.locator('.image-wrap img').first().hover({ force: true, timeout: 5000 }).catch(() => {});

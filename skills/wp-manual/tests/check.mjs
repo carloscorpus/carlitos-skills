@@ -225,6 +225,28 @@ add_action('acf/include_fields', function () {
         }
     });
 
+    test('pestañas (wp-acf "Pantalla ACF: pestañas"): mismas secciones y números; "Cómo llegar" explica las pestañas', () => {
+        const dir = theme();
+        const file = join(dir, 'acf-json', 'group_home.json');
+        const group = JSON.parse(readFileSync(file, 'utf8'));
+        const before = sectionsOf(group);
+        group.fields = group.fields.flatMap((f) => [{ key: `tab_${f.name}`, label: f.label, name: '', type: 'tab', placement: 'left', endpoint: 0 }, f]);
+        writeFileSync(file, JSON.stringify(group));
+        const after = sectionsOf(JSON.parse(readFileSync(file, 'utf8')));
+        assert.deepEqual(after.map((s) => s.name), before.map((s) => s.name));
+        assert.deepEqual(after.map((s) => flatten(s.fields).map((f) => f.n)), before.map((s) => flatten(s.fields).map((f) => f.n)));
+        const con = buildInventory(dir).chapters.find((c) => c.id === 'pagina-home');
+        assert.equal(con.tabs, true);
+        const llegar = parseBorrador(skeleton(con)).llegar;
+        assert.equal(llegar.length, 3);
+        assert.match(llegar[2], /una pestaña por sección/);
+        assert.match(llegar[2], /\*\*Actualizar\*\*/);
+        // Sin pestañas (proyecto anterior): igual que siempre.
+        const sin = buildInventory(fixture).chapters.find((c) => c.id === 'pagina-home');
+        assert.equal(sin.tabs, undefined);
+        assert.ok(!parseBorrador(skeleton(sin)).llegar.some((s) => /pestaña/.test(s)));
+    });
+
     test('borrador: "Incluir: no" quita el capítulo y se conserva al regenerar', () => {
         const sitio = buildInventory(fixture).chapters.find((c) => c.id === 'sitio');
         const text = skeleton(sitio).replace('- **Estado:** pendiente', '- **Estado:** pendiente\n- **Incluir:** no');

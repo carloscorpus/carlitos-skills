@@ -14,7 +14,9 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { fail, skillVersion } from './lib/common.mjs';
-import { hasSpecs, lineSplits, loadSpecs, unwrap } from './lib/specs.mjs';
+import { decideScreen } from './lib/acf-build.mjs';
+import { existingGroups } from './lib/acf-json.mjs';
+import { hasSpecs, labels, lineSplits, loadSpecs, read, unwrap } from './lib/specs.mjs';
 import { detectEngine, detectTheme } from './lib/tema.mjs';
 
 let args;
@@ -47,6 +49,7 @@ let pages = [];
 let lines = [];
 let textareas = false;
 let specsError = null;
+let screen = null;
 const specs = hasSpecs(specsDir);
 if (!specs) {
     next.push('No hay specs: design-import primero');
@@ -67,6 +70,7 @@ if (!specs) {
                 seed: engine.seeds.includes(`${page.slug}.php`),
             };
         });
+        screen = decideScreen(labels(read(join(specsDir, '_shared.md')))['Pantalla ACF'], existingGroups(join(target, 'acf-json')));
     } catch (e) {
         specsError = e.message;
         next.push('Los specs tienen errores: design-import check.mjs');
@@ -95,6 +99,8 @@ console.log(JSON.stringify({
     specs: specs && !specsError,
     specsError,
     json: { files: engine.acfJson, hasPaginas: engine.paginas },
+    // Pantalla del admin que usará generate.mjs: pestañas o clásica, y de dónde sale (etiqueta, acf-json, nuevo).
+    screen,
     pages,
     lineas: lines,
     next,

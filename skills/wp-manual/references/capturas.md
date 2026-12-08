@@ -59,7 +59,7 @@ A screenshot with almost no distinct colors (one flat grey or white block) is a 
 
 ## Numbering
 
-Same rule in `acf-json` (init) and on screen (capture): visible fields in order, skipping `tab`, `accordion` and `message`; children of a repeater (first row) and of a group get the parent's number (`7.1`, `2.5.1`). Rows after the first are collapsed, and only row 2 stays visible (the rest is one line «+ N filas más»). A list without rows shows no children: `check.mjs` warns, the text stays in the manual.
+With `wp-acf`'s tab screen (one top-level `tab` per section), capture clicks the section's tab before numbering and capturing it, and the general-rule captures look in every tab; without tabs nothing changes. Same rule in `acf-json` (init) and on screen (capture): visible fields in order, skipping `tab`, `accordion` and `message`; children of a repeater (first row) and of a group get the parent's number (`7.1`, `2.5.1`). Rows after the first are collapsed, and only row 2 stays visible (the rest is one line «+ N filas más»). A list without rows shows no children: `check.mjs` warns, the text stays in the manual.
 
 ## Troubleshooting
 

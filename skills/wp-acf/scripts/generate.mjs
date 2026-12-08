@@ -19,8 +19,9 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 
 import { dirname, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { assertResolved, fail, planFiles, toList, writeFiles } from './lib/common.mjs';
-import { buildAll } from './lib/acf-build.mjs';
-import { hasSpecs, loadSpecs, read, unwrap } from './lib/specs.mjs';
+import { buildAll, decideScreen, SCREEN_CLASSIC, SCREEN_TABS } from './lib/acf-build.mjs';
+import { existingGroups } from './lib/acf-json.mjs';
+import { hasSpecs, labels, loadSpecs, read, unwrap } from './lib/specs.mjs';
 
 let args;
 try {
@@ -56,7 +57,20 @@ if (wanted) {
 
 if (!pages.length) fail(1, `Ninguna página con estado ${states.join(' o ')}${wanted ? ` entre ${wanted.join(', ')}` : ''}.`, { hint: 'Usa --states aprobado,aplicado para adelantarte o --page <slug>.' });
 
-const built = buildAll({ pages, dynamic, all });
+// Pantalla del admin: pestañas o clásica (ver decideScreen). Un proyecto antiguo sigue como está.
+const outDir = join(target, args.out);
+const sharedLabels = labels(read(join(specsDir, '_shared.md')));
+const decided = decideScreen(sharedLabels['Pantalla ACF'], existingGroups(outDir));
+if (decided.error) {
+    console.log(JSON.stringify({ ok: false, error: 'Los specs tienen errores que impiden generar el JSON.', errors: [{ file: '_shared.md', message: decided.error }] }, null, 2));
+    process.exit(4);
+}
+
+const built = buildAll({ pages, dynamic, all, screen: decided.screen });
+// Un proyecto antiguo (sin etiqueta y sin pestañas) sigue en clásica: se avisa cómo pasarlo a pestañas.
+if (decided.source === 'acf-json' && decided.screen === SCREEN_CLASSIC) {
+    built.warnings.push({ file: '_shared.md', message: `Pantalla del admin: ${SCREEN_CLASSIC} (la que ya tiene acf-json/). Para usar pestañas a la izquierda pon "- **Pantalla ACF:** ${SCREEN_TABS}" en _shared.md y regenera con --overwrite: solo cambia la pantalla, no los nombres, las claves ni los datos.` });
+}
 if (built.errors.length) {
     console.log(JSON.stringify({ ok: false, error: 'Los specs tienen errores que impiden generar el JSON.', errors: built.errors }, null, 2));
     process.exit(4);
@@ -64,7 +78,6 @@ if (built.errors.length) {
 
 // ---------- Archivos ----------
 
-const outDir = join(target, args.out);
 const withoutModified = ({ modified, ...rest }) => JSON.stringify(rest);
 
 function fileFor(json) {
@@ -212,7 +225,9 @@ const report = {
     states,
     pages: pages.map((page) => page.slug),
     groups: built.groups.length,
-    fields: built.groups.reduce((sum, group) => sum + countFields(group.json.fields), 0),
+    fields: built.groups.reduce((sum, group) => sum + countFields(group.json.fields.filter((f) => f.type !== 'tab')), 0),
+    screen: decided.screen,
+    screenSource: decided.source,
     postTypes: built.postTypes.map((item) => item.content),
     taxonomies: built.taxonomies.map((item) => item.taxonomy),
     optionsPages: built.optionsPages.map((item) => item.slug),
