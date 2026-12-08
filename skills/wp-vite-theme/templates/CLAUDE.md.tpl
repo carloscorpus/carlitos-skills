@@ -31,6 +31,9 @@ Stack: WordPress (Local WP) + Vite + Tailwind + pnpm.
 - `pnpm dev`: inicia Vite con HMR (crea `hot` y lo borra al detenerse).
 - `pnpm build`: genera `dist/` y `manifest.json`.
 
+## Git
+- Nunca hagas commit, push ni PR: los hago yo. Al terminar un cambio, dame listos para copiar la rama (`tipo/descripcion-corta`, si estoy en `main`) y el mensaje de commit en español con el estilo de `git log`, sin `Co-Authored-By`.
+
 ## Deploy
 - No commitees `dist/` (está en `.gitignore`).
 - Para publicar, detén el dev server, corre `pnpm build` y sube `dist/` más los PHP modificados.

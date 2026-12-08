@@ -1,6 +1,7 @@
 ## Specs de diseño (design-import {{ENGINE_VERSION}})
 - Los specs viven en `specs/` (`_index.md`, `_shared.md` y un archivo por página). Son documentación del tema: no se suben al servidor.
 - Aplica solo las páginas con estado `aprobado` en `specs/_index.md` y deja el estado en `aplicado` al terminar.
+- La sección "Cadena de skills" de `specs/_index.md` (design-import → wp-helper → wp-acf → wp-query → wp-woocommerce → wp-seo → wp-manual) se genera: no la edites a mano. Después de trabajar con cualquiera de esas skills, actualízala con `node <design-import>/scripts/cadena.mjs --write`.
 - Cada página es un grupo de campos ACF (`Grupo ACF` y `Ubicación` en su spec) y cada sección es un campo `group` (`home_hero`). Blog, catálogo y WooCommerce se describen en la tabla "Contenido dinámico" de `_shared.md`: no escribas consultas, filtros ni lógica de Woo hasta ese paso.
 - Lo que se repite en todo el sitio (contacto, redes, textos del pie) está en `specs/opciones.md` y va en una página de opciones de ACF; el logo y el ícono son de Personalizar y los menús son menús de WordPress.
 - Los campos ACF se nombran `<página>_<sección>_<campo>` en snake_case y en español. No pongas límites de caracteres ni de tamaño de imagen. La descripción no recomienda cantidad de caracteres; una imagen solo dice "Recomendado: hasta 2000 px en el lado más largo, horizontal." (o vertical, o cuadrada), sin medidas fijas.

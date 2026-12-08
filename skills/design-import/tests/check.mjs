@@ -10,6 +10,9 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, write
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { writeIndex } from '../scripts/cadena/estado.mjs';
+import { FUENTES } from '../scripts/cadena/reglas.mjs';
+import { parseIndex } from '../scripts/lib/specs.mjs';
 
 const skillDir = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const fixtures = join(skillDir, 'tests', 'fixtures');
@@ -1253,6 +1256,195 @@ try {
         const pendienteSinNotas = broken('notas-pendiente', figmaHome(false, 'pendiente'));
         assert.doesNotMatch(messages(pendienteSinNotas), /enlaces\/home\.md/, 'en una página pendiente no es error');
         assert.match(pendienteSinNotas.json.warnings.map((w) => w.message).join('\n'), /no está en "Indicaciones del diseño"/);
+    });
+
+    // ---------- cadena de skills ----------
+    const cadenaFixtures = join(fixtures, 'cadena');
+    const CASOS = ['vacio', 'recien-iniciado', 'a-medias', 'completo', 'sin-tienda-ni-listados', 'con-tienda', 'otra-estructura', 'documentales-y-sin-campos'];
+    const states = (json) => Object.fromEntries(json.rows.map((r) => [r.skill, r.estado]));
+    const rowOf = (json, skill) => json.rows.find((r) => r.skill === skill);
+    const copyCase = (name) => {
+        const dir = join(tmp, `cadena-${name}-${Math.random().toString(36).slice(2)}`);
+        cpSync(join(cadenaFixtures, name), dir, { recursive: true });
+        return dir;
+    };
+    const indexOf = (dir) => join(dir, 'specs/_index.md');
+
+    for (const caso of CASOS) {
+        test(`cadena: ${caso} da el estado esperado y lo mismo dos veces`, () => {
+            const target = join(cadenaFixtures, caso);
+            const first = run('cadena.mjs', ['--target', target]);
+            assert.equal(first.code, 0, first.stdout);
+            assert.deepEqual(states(first.json), JSON.parse(readFileSync(join(target, 'esperado.json'), 'utf8')));
+            assert.equal(run('cadena.mjs', ['--target', target]).stdout, first.stdout);
+        });
+    }
+
+    test('cadena: "hecho" dice qué se comprobó; documentales y secciones sin campos no traban', () => {
+        const docs = run('cadena.mjs', ['--target', join(cadenaFixtures, 'documentales-y-sin-campos')]).json;
+        assert.equal(rowOf(docs, 'design-import').estado, 'hecho');
+        assert.deepEqual(rowOf(docs, 'design-import').falta, ['1 spec documental aprobado sin aplicar']);
+        assert.ok(rowOf(docs, 'design-import').comprobado.includes('specs documentales: 1 aplicado'));
+        assert.match(rowOf(docs, 'wp-acf').comprobado.join(' '), /1 de 1 secciones/, 'form, modal y divisor sin grupo no cuentan');
+        assert.equal(docs.specs.docs, 2, 'notas-sueltas.md no está en _index.md: no se lee');
+
+        const full = run('cadena.mjs', ['--target', join(cadenaFixtures, 'completo')]).json;
+        assert.match(rowOf(full, 'wp-seo').comprobado.join(' '), /la última 2026-12-01\.md \(no se comprueba que siga vigente\)/);
+        assert.match(rowOf(full, 'wp-seo').comprobado.join(' '), /no se comprueba que esté al día/);
+        assert.deepEqual(rowOf(full, 'wp-manual').comprobado, ['PDF: Manual-Horizontal.PDF (no se comprueba que esté al día con el admin)'], 'mayúsculas da igual; reporte.pdf no es el manual');
+        assert.match(rowOf(full, 'wp-acf').comprobado.join(' '), /3 de 3 secciones/, 'secciones y páginas descartadas no cuentan');
+
+        const shop = run('cadena.mjs', ['--target', join(cadenaFixtures, 'con-tienda')]).json;
+        assert.deepEqual(rowOf(shop, 'wp-woocommerce').falta, ['conectar: woocommerce/single-product/price.php']);
+        assert.match(rowOf(shop, 'wp-woocommerce').comprobado.join(' '), /1 marcador\(es\)/, 'un "<!-- woo: -->" vacío no cuenta');
+    });
+
+    test('cadena: orden de evaluación, "no aplica" gana a una skill no instalada', () => {
+        const skillsDir = join(tmp, 'skills-incompletas');
+        for (const skill of ['wp-helper', 'wp-acf', 'wp-seo', 'wp-manual']) {
+            mkdirSync(join(skillsDir, skill), { recursive: true });
+            writeFileSync(join(skillsDir, skill, 'SKILL.md'), '---\nname: x\n---\n');
+        }
+        const none = run('cadena.mjs', ['--target', join(cadenaFixtures, 'sin-tienda-ni-listados'), '--skills-dir', skillsDir]).json;
+        assert.equal(rowOf(none, 'wp-query').estado, 'no aplica');
+        assert.equal(rowOf(none, 'wp-woocommerce').estado, 'no aplica');
+        const shop = run('cadena.mjs', ['--target', join(cadenaFixtures, 'con-tienda'), '--skills-dir', skillsDir]).json;
+        assert.equal(rowOf(shop, 'wp-woocommerce').estado, 'no detectable');
+        assert.deepEqual(rowOf(shop, 'wp-woocommerce').falta, ['la skill no está instalada junto a design-import']);
+        assert.equal(rowOf(shop, 'wp-query').estado, 'no aplica');
+        assert.equal(rowOf(shop, 'wp-acf').estado, 'hecho', 'las instaladas no cambian');
+    });
+
+    test('cadena: cada regla de reglas.mjs sigue coincidiendo con su skill', () => {
+        const skillsRoot = resolve(skillDir, '..');
+        for (const fuente of FUENTES) {
+            const path = join(skillsRoot, fuente.skill, fuente.archivo);
+            assert.ok(existsSync(path), `${fuente.regla}: no existe ${fuente.skill}/${fuente.archivo}`);
+            assert.ok(readFileSync(path, 'utf8').includes(fuente.contiene), `${fuente.regla}: ${fuente.skill}/${fuente.archivo} ya no contiene ${fuente.contiene}`);
+        }
+    });
+
+    test('cadena --write: agrega el bloque, no toca las páginas y una segunda corrida no cambia nada', () => {
+        const dir = copyCase('a-medias');
+        const before = readFileSync(indexOf(dir), 'utf8');
+        const pagesBefore = parseIndex(before);
+        const status = run('status.mjs', ['--target', dir]).json;
+        assert.equal(status.next.at(-1), 'Cadena de skills: falta el bloque en specs/_index.md: cadena.mjs --write');
+
+        const r = run('cadena.mjs', ['--target', dir, '--write']);
+        assert.equal(r.code, 0, r.stdout);
+        assert.equal(r.json.written, true);
+        const after = readFileSync(indexOf(dir), 'utf8');
+        assert.ok(after.startsWith(before), 'lo de antes queda igual');
+        assert.match(after, /## Cadena de skills\n\n<!-- design-import:cadena:inicio -->\n[\s\S]*\| wp-query \| en curso \|[\s\S]*<!-- design-import:cadena:fin -->\n$/);
+        assert.deepEqual(parseIndex(after), pagesBefore, 'las filas del bloque no se leen como páginas');
+
+        const again = run('cadena.mjs', ['--target', dir, '--write']);
+        assert.equal(again.json.written, false);
+        assert.equal(readFileSync(indexOf(dir), 'utf8'), after);
+        assert.equal(run('status.mjs', ['--target', dir]).json.next.some((line) => /Cadena de skills/.test(line)), false);
+        assert.equal(run('check.mjs', ['--target', dir]).stdout.includes('Cadena de skills'), false);
+        assert.equal(existsSync(`${indexOf(dir)}.tmp-${process.pid}`), false);
+    });
+
+    test('cadena --write: respeta el BOM y CRLF y no toca nada fuera del bloque', () => {
+        const dir = copyCase('sin-tienda-ni-listados');
+        const original = `﻿${readFileSync(indexOf(dir), 'utf8').replace(/\n/g, '\r\n')}`;
+        writeFileSync(indexOf(dir), original);
+        const r = run('cadena.mjs', ['--target', dir, '--write']);
+        assert.equal(r.code, 0, r.stdout);
+        const after = readFileSync(indexOf(dir), 'utf8');
+        assert.ok(after.startsWith(original));
+        assert.equal(/(?<!\r)\n/.test(after), false, 'todo con CRLF');
+        assert.equal(run('cadena.mjs', ['--target', dir, '--write']).json.written, false);
+    });
+
+    test('cadena --write: marcadores rotos o repetidos no escriben (2)', () => {
+        const dir = copyCase('sin-tienda-ni-listados');
+        const base = readFileSync(indexOf(dir), 'utf8');
+        const cases = {
+            repetido: `${base}\n<!-- design-import:cadena:inicio -->\n<!-- design-import:cadena:fin -->\n<!-- design-import:cadena:inicio -->\n<!-- design-import:cadena:fin -->\n`,
+            'solo inicio': `${base}\n<!-- design-import:cadena:inicio -->\n`,
+            'al revés': `${base}\n<!-- design-import:cadena:fin -->\n<!-- design-import:cadena:inicio -->\n`,
+            'a medias': `${base}\n<!-- design-import:cadena:inicio -->\nx\n<!-- design-import:cadena:fin\n`,
+        };
+        for (const [name, text] of Object.entries(cases)) {
+            writeFileSync(indexOf(dir), text);
+            const r = run('cadena.mjs', ['--target', dir, '--write']);
+            assert.equal(r.code, 2, `${name}: ${r.stdout}`);
+            assert.equal(readFileSync(indexOf(dir), 'utf8'), text, `${name}: no escribe`);
+            assert.ok(run('status.mjs', ['--target', dir]).json.next.at(-1).startsWith('Cadena de skills: '), name);
+            assert.match(run('check.mjs', ['--target', dir]).stdout, /Bloque \\"Cadena de skills\\"/, name);
+        }
+    });
+
+    test('cadena: un bloque editado a mano se avisa y --write lo reemplaza', () => {
+        const dir = copyCase('completo');
+        run('cadena.mjs', ['--target', dir, '--write']);
+        const edited = readFileSync(indexOf(dir), 'utf8').replace('| wp-seo | hecho |', '| wp-seo | pendiente |');
+        writeFileSync(indexOf(dir), edited);
+        assert.match(run('check.mjs', ['--target', dir]).stdout, /está desactualizado/);
+        assert.equal(run('status.mjs', ['--target', dir]).json.next.at(-1), 'Cadena de skills: el bloque de specs/_index.md está desactualizado: cadena.mjs --write');
+        const r = run('cadena.mjs', ['--target', dir, '--write']);
+        assert.equal(r.json.written, true);
+        assert.match(r.json.warnings.join(' '), /Se reemplazó un bloque distinto/);
+        assert.match(readFileSync(indexOf(dir), 'utf8'), /\| wp-seo \| hecho \|/);
+    });
+
+    test('cadena: un spec sin estado o una fila rota avisan y siguen, sin caerse', () => {
+        const dir = copyCase('completo');
+        const producto = join(dir, 'specs/producto.md');
+        writeFileSync(producto, readFileSync(producto, 'utf8').replace(/^- \*\*Estado:\*\* aplicado\n/m, ''));
+        const r = run('cadena.mjs', ['--target', dir]);
+        assert.equal(r.code, 0, r.stdout);
+        for (const skill of ['design-import', 'wp-acf', 'wp-query']) assert.equal(rowOf(r.json, skill).estado, 'no detectable', skill);
+        assert.match(r.json.warnings.join(' '), /producto\.md: estado ilegible/);
+        assert.equal(rowOf(r.json, 'wp-seo').estado, 'hecho', 'lo que no depende de los specs sigue igual');
+
+        const dir2 = copyCase('completo');
+        writeFileSync(indexOf(dir2), readFileSync(indexOf(dir2), 'utf8').replace('<!-- design-import:paginas:fin -->', '| Rota | [rota.md](rota.md) | sin cerrar\n<!-- design-import:paginas:fin -->'));
+        const r2 = run('cadena.mjs', ['--target', dir2]);
+        assert.equal(r2.code, 0, r2.stdout);
+        assert.equal(rowOf(r2.json, 'design-import').estado, 'no detectable');
+        assert.match(r2.json.warnings.join(' '), /1 fila\(s\) de la tabla de páginas no se pueden leer/);
+    });
+
+    test('cadena: si _index.md cambia mientras se escribe, no lo pisa (3)', () => {
+        const dir = copyCase('sin-tienda-ni-listados');
+        const path = indexOf(dir);
+        const original = readFileSync(path, 'utf8');
+        const result = writeIndex(path, original, `${original}x\n`, { beforeRename: () => writeFileSync(path, `${original}otro proceso\n`) });
+        assert.equal(result.code, 3);
+        assert.equal(readFileSync(path, 'utf8'), `${original}otro proceso\n`);
+        assert.equal(existsSync(`${path}.tmp-${process.pid}`), false, 'sin temporal suelto');
+        assert.deepEqual(writeIndex(path, 'igual', 'igual'), { changed: false });
+    });
+
+    test('cadena: sin bloque status y check no cambian salvo la línea de next; init trae el bloque vacío', () => {
+        const status = run('status.mjs', ['--target', join(fixtures, 'tema-ok')]).json;
+        assert.deepEqual(Object.keys(status), ['ok', 'target', 'viteTheme', 'viteSigns', 'askStructure', 'prefix', 'helpers', 'skillBlocks', 'specs', 'sharedState', 'pagesByState', 'acfEngine', 'next']);
+        assert.equal(status.next.filter((line) => /Cadena de skills/.test(line)).length, 1);
+        assert.equal(run('check.mjs', ['--target', join(fixtures, 'tema-ok')]).stdout.includes('Cadena de skills'), false);
+
+        const fresh = join(tmp, 'tema-cadena-init');
+        mkdirSync(fresh);
+        writeFileSync(join(fresh, 'style.css'), '/*\nTheme Name: Demo\n*/\n');
+        writeFileSync(join(fresh, 'functions.php'), '<?php\n');
+        assert.equal(run('init.mjs', ['--target', fresh]).code, 0);
+        assert.equal(run('init.mjs', ['--target', fresh, '--page', 'home', '--title', 'Inicio', '--source', 'index.html', '--template', 'front-page.php']).code, 0);
+        // init escribe con los saltos de línea de la plantilla (CRLF en un checkout de Windows): parseIndex lee LF.
+        assert.equal(parseIndex(readFileSync(indexOf(fresh), 'utf8').replace(/\r\n/g, '\n')).length, 1, 'la fila va en la tabla de páginas');
+        assert.equal(run('status.mjs', ['--target', fresh]).json.next.at(-1), 'Cadena de skills: el bloque de specs/_index.md está desactualizado: cadena.mjs --write');
+        const w = run('cadena.mjs', ['--target', fresh, '--write']);
+        assert.equal(w.code, 0, w.stdout);
+        assert.equal(w.json.warnings.some((m) => /Se reemplazó/.test(m)), false, 'el texto de la plantilla no es un bloque editado');
+        assert.equal(run('cadena.mjs', ['--target', fresh, '--write']).json.written, false);
+    });
+
+    test('cadena: uso', () => {
+        assert.equal(run('cadena.mjs', ['--target', tmp]).code, 1, 'sin tema');
+        assert.equal(run('cadena.mjs', ['--target', join(cadenaFixtures, 'vacio'), '--write']).code, 1, 'sin specs no hay dónde escribir');
+        assert.equal(run('cadena.mjs', ['--nada']).code, 1);
     });
 } finally {
     rmSync(tmp, { recursive: true, force: true });

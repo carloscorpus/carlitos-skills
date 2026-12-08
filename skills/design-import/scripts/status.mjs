@@ -7,13 +7,16 @@
 // Informa: si el tema tiene la estructura de wp-vite-theme (entonces no se pregunta la estructura), el
 // prefijo y los helpers de wp-helper, si hay specs y cuántas páginas hay por estado, y si wp-acf está
 // instalado. `next` lista el siguiente paso. Si existe specs/figma/enlaces/ suma `figma`: cuántas páginas
-// tienen links de Figma y cuáles siguen vacías.
+// tienen links de Figma y cuáles siguen vacías. Si hay specs y el bloque "Cadena de skills" de _index.md falta, está
+// viejo o tiene los marcadores rotos, `next` suma una línea (el estado completo lo da cadena.mjs).
 //
 // Sale con JSON en stdout. Códigos: 0 ok, 1 error de uso.
 
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
+import { blockStatus, chainState, decodeUtf8 } from './cadena/estado.mjs';
 import { fail } from './lib/common.mjs';
 import { hasSpecs, loadSpecs, parseIndex, read } from './lib/specs.mjs';
 import { detectEngine, detectTheme } from './lib/tema.mjs';
@@ -67,6 +70,21 @@ else if (byState.pendiente) next.push(`Etapa B: ${byState.pendiente} página(s) 
 else if (byState.aprobado) next.push(`Etapa C: aplicar ${byState.aprobado} página(s) aprobadas`);
 else next.push('Nada pendiente: correr check.mjs');
 if (figma?.withoutLinks.length) next.push(`Figma: faltan los links de ${figma.withoutLinks.length} página(s): ${figma.withoutLinks.join(', ')}`);
+
+// Cadena de skills: solo una línea en `next` cuando el bloque de _index.md falta, está viejo o tiene los marcadores rotos.
+if (specs) {
+    try {
+        const skillsDir = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
+        const { rows } = chainState({ target, specsDir, skillsDir });
+        const raw = decodeUtf8(readFileSync(join(specsDir, '_index.md')));
+        const block = raw === null ? { state: 'roto', reason: '_index.md no es UTF-8' } : blockStatus(raw, rows);
+        if (block.state === 'falta') next.push('Cadena de skills: falta el bloque en specs/_index.md: cadena.mjs --write');
+        else if (block.state === 'desactualizado') next.push('Cadena de skills: el bloque de specs/_index.md está desactualizado: cadena.mjs --write');
+        else if (block.state === 'roto') next.push(`Cadena de skills: ${block.reason} en specs/_index.md: arréglalo a mano y corre cadena.mjs --write`);
+    } catch (e) {
+        next.push(`Cadena de skills: no se pudo calcular (${e.message}): cadena.mjs`);
+    }
+}
 
 console.log(JSON.stringify({
     ok: true,
