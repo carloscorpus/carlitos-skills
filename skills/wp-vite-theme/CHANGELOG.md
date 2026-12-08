@@ -2,6 +2,12 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). Versionado semántico por skill; la versión vive en `metadata.version` de `SKILL.md`.
 
+## [1.5.0] - 2026-12-08
+
+### Agregado
+- Sección **Git** en el `CLAUDE.md` del tema (una línea): Claude nunca hace commit, push ni PR. Al terminar un cambio, entrega lista para copiar la rama (`tipo/descripcion-corta`, si se está en `main`) y el mensaje de commit en español, con el estilo de `git log` y sin `Co-Authored-By`. Los temas ya creados pueden pegar esa sección a mano.
+- Prueba: el `CLAUDE.md` generado trae la sección.
+
 ## [1.4.0] - 2026-11-29
 
 ### Agregado

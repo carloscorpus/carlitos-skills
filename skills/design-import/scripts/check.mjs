@@ -7,13 +7,16 @@
 // Revisa: _index.md (filas, estados, archivos), _shared.md (estado), cada página (resumen y partes
 // por sección, con su grupo ACF), la tabla de contenido dinámico de _shared.md, nombres de campo (<página>_<sección>_<campo>, snake_case, únicos), tipos y
 // descripciones. Con estado `aplicado` además comprueba que el destino exista, que cada "valor actual"
-// de texto esté en el PHP y avisa de textos fijos del PHP que no están en el spec.
+// de texto esté en el PHP y avisa de textos fijos del PHP que no están en el spec. Si _index.md tiene el bloque
+// "Cadena de skills", avisa cuando está desactualizado o con los marcadores rotos (sin bloque no dice nada).
 //
 // Sale con JSON en stdout. Códigos: 0 ok (puede haber avisos), 1 error de uso, 4 hay errores en los specs.
 
-import { existsSync, readdirSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
+import { blockStatus, chainState, decodeUtf8 } from './cadena/estado.mjs';
 import { parseEnlaces } from './figma/enlaces.mjs';
 import { fail } from './lib/common.mjs';
 import {
@@ -531,6 +534,23 @@ if (anyApplied) {
         for (const file of readdirSync(dir).filter((n) => n.endsWith('.php'))) {
             const rel = `template-parts/components/${file}`;
             if (!documented.has(rel)) warn(rel, 'Componente sin documentar en "Componentes compartidos" de _shared.md (origen, destino, argumentos y dónde se usa).');
+        }
+    }
+}
+
+// ---------- Bloque "Cadena de skills" de _index.md ----------
+// Solo si el bloque existe (aunque sea a medias): sin bloque la salida no cambia. Nunca es error.
+
+if (existsSync(indexPath)) {
+    const raw = decodeUtf8(readFileSync(indexPath));
+    if (raw !== null && /design-import:cadena:/.test(raw)) {
+        try {
+            const skillsDir = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
+            const block = blockStatus(raw, chainState({ target, specsDir, skillsDir }).rows);
+            if (block.state === 'desactualizado') warn('_index.md', 'El bloque "Cadena de skills" está desactualizado: corre cadena.mjs --write.');
+            else if (block.state === 'roto') warn('_index.md', `Bloque "Cadena de skills": ${block.reason}. Arréglalo a mano y corre cadena.mjs --write.`);
+        } catch (e) {
+            warn('_index.md', `No se pudo calcular la cadena de skills: ${e.message}`);
         }
     }
 }

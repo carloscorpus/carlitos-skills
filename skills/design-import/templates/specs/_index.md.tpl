@@ -9,3 +9,9 @@ Antes de las páginas, revisa y aprueba [_shared.md](_shared.md): tokens, compon
 | Página | Spec | Plantilla | Estado |
 |---|---|---|---|
 <!-- design-import:paginas:fin -->
+
+## Cadena de skills
+
+<!-- design-import:cadena:inicio -->
+Se llena con `node <design-import>/scripts/cadena.mjs --write`: en qué punto de la cadena de skills va el tema.
+<!-- design-import:cadena:fin -->

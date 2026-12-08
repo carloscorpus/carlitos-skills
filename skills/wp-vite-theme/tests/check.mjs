@@ -165,6 +165,7 @@ test('scaffold: genera inc/seguridad.php con el prefijo y functions.php lo carga
     assert.match(seguridad, /apply_filters\('tema_demo_xmlrpc', false\)/);
     assert.doesNotMatch(seguridad, /\{\{/);
     assert.match(readFileSync(join(scaffolded, 'CLAUDE.md'), 'utf8'), /Revisa en cada proyecto si se usa XML-RPC/);
+    assert.match(readFileSync(join(scaffolded, 'CLAUDE.md'), 'utf8'), /## Git\r?\n- Nunca hagas commit, push ni PR: los hago yo\..*sin `Co-Authored-By`\./);
 });
 
 test('seguridad.php: cada medida con WordPress simulado (necesita php)', () => {

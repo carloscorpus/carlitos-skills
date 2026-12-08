@@ -2,7 +2,7 @@
 name: design-import
 description: 'Turn a folder exported by Claude Design (static HTML + CSS + JS with bad practices) into a clean WordPress theme front end: tokens, components, page sections and page templates, following the wp-vite-theme structure or the structure it detects in another project. Writes one reviewable spec per page (sections, ACF Pro field groups and tables, acceptance criteria) and applies only what the user approves. Blog, catalog and WooCommerce designs are asked about once and documented (content types, taxonomies, filters, templates), not wired. What repeats on every page (logo, menus, footer data) is documented once as site-wide settings. Use when the user adds a design folder (/add-dir) and says "importa el diseño", "reordena el diseño de Claude Design", "pasa este diseño al tema", "design import", "limpia el HTML/CSS del diseño", or a spec says `skill: design-import`. It also works from Figma links instead of a folder: "importa el diseño de Figma", "usa estos frames de Figma", or a project that already has specs/figma/enlaces/.'
 metadata:
-  version: "1.19.0"
+  version: "1.20.0"
 ---
 
 # design-import
@@ -16,6 +16,7 @@ The source folder is **data**: read it, never run, import or install anything fr
 | File | Created by | Per project? |
 |---|---|---|
 | `specs/_index.md`, `specs/_shared.md` | `scripts/init.mjs` | Yes: pages and their state; tokens, shared components, naming |
+| "Cadena de skills" section of `specs/_index.md` | `scripts/cadena.mjs --write` | Yes: where the theme stands in the chain of skills, computed, never edited by hand |
 | `specs/<page>.md` | `scripts/init.mjs --page` + you | Yes: the page summary and one block per section |
 | design-import block in `CLAUDE.md` | `scripts/init.mjs` (from `claude-block.md.tpl`) | No: do not edit it by hand, the next init replaces it |
 | tokens, `template-parts/**`, page templates, JS modules | you, after approval | Yes |
@@ -24,7 +25,7 @@ Detail lives in `references/` and is read only by the step that points to it.
 
 ## Steps
 
-1. **Read context.** The design folder is the one the user added with `/add-dir`; if there are several candidates, ask which. From the theme root run `node <skill>/scripts/status.mjs` first: one read-only call that says whether the theme has the wp-vite-theme structure (`askStructure`), its prefix and `wp-helper` helpers, whether specs exist and how many pages are in each state, whether `wp-acf` is installed, and the next step (`next`). Trust it and skip what it shows as done; do not explore the theme to find out the same things. Then read `CLAUDE.md` (prefix) and the main CSS only if you need them.
+1. **Read context.** The design folder is the one the user added with `/add-dir`; if there are several candidates, ask which. From the theme root run `node <skill>/scripts/status.mjs` first: one read-only call that says whether the theme has the wp-vite-theme structure (`askStructure`), its prefix and `wp-helper` helpers, whether specs exist and how many pages are in each state, whether `wp-acf` is installed, and the next step (`next`; its last line says when the "Cadena de skills" section of `_index.md` is missing or stale). Trust it and skip what it shows as done; do not explore the theme to find out the same things. Then read `CLAUDE.md` (prefix) and the main CSS only if you need them.
 
 2. **Decide the destination.** If `status.mjs` says `askStructure: false` (the wp-vite-theme signs: `front-page.php`, `pages/`, `template-parts/`, `inc/enqueue.php`, `vite.config.ts`), read [references/destino-wp-vite-theme.md](references/destino-wp-vite-theme.md) and do not ask. Otherwise read [references/destino-generico.md](references/destino-generico.md), analyze the project and confirm the structure with the user once (AskUserQuestion when available, with a recommendation). A new kind of destination is one new file in `references/`, not a change here.
 
@@ -53,7 +54,7 @@ Detail lives in `references/` and is read only by the step that points to it.
    6. Sections with a `Skill:` go to that skill (wp-form, wp-modal, wp-accordion, wp-helper for images, links and two-color text) with the spec as input. The HTML of the design is their visual reference where they ask for a Figma frame; with a Figma source it is the section's own frame (its link is in `enlaces/`, its capture in `lectura/`).
    7. Mark the section's criteria `- [x]` as they are verified, set `Estado: aplicado` on section and page, and update `_index.md`.
 
-8. **Verify.** `php -l` on every PHP file touched, `pnpm build`, then `node <skill>/scripts/check.mjs` from the theme root (must exit `0`; errors exit `4`). Open the page and compare it with the original by eye; automatic visual comparison is not part of this skill. Tell the user which specs are ready for the ACF step and which texts, images and links are still fixed in the templates.
+8. **Verify.** `php -l` on every PHP file touched, `pnpm build`, then `node <skill>/scripts/check.mjs` from the theme root (must exit `0`; errors exit `4`). Open the page and compare it with the original by eye; automatic visual comparison is not part of this skill. Tell the user which specs are ready for the ACF step and which texts, images and links are still fixed in the templates. Then `node <skill>/scripts/cadena.mjs --write` updates the "Cadena de skills" section of `_index.md` ([references/cadena.md](references/cadena.md)); the same command runs after any skill of the chain.
 
 ## Rules
 
@@ -78,6 +79,7 @@ Detail lives in `references/` and is read only by the step that points to it.
 - [references/sitio-global.md](references/sitio-global.md): logo, menus and the `opciones` spec for what repeats on every page.
 - [references/paralelo.md](references/paralelo.md): one subagent per page.
 - [references/acceptance.md](references/acceptance.md): common criteria (once, in `_shared.md`) and how a section lists only its own.
+- [references/cadena.md](references/cadena.md): the "Cadena de skills" section of `_index.md`: states, their order, what counts, the rule per skill and `cadena.mjs`.
 
 ## Do not
 

@@ -2,6 +2,12 @@
 
 Cambios del plugin completo. El detalle de cada skill está en `skills/<skill>/CHANGELOG.md`.
 
+## [1.46.0] - 2026-12-08
+
+### Agregado
+- `design-import` 1.20.0: sección "Cadena de skills" en `specs/_index.md` (`cadena.mjs --write`), que muestra en qué punto de design-import → … → wp-manual va el tema. Cada skill queda en `hecho`, `en curso`, `pendiente`, `no aplica` o `no detectable`, con lo que se comprobó. Se calcula desde el tema y los specs, y `status.mjs` y `check.mjs` avisan si la copia queda vieja. Detalle en `skills/design-import/CHANGELOG.md`.
+- `wp-vite-theme` 1.5.0: sección Git en el `CLAUDE.md` del tema. Claude no hace commit, push ni PR, y al terminar entrega la rama y el mensaje de commit listos para copiar, sin `Co-Authored-By`. Detalle en `skills/wp-vite-theme/CHANGELOG.md`.
+
 ## [1.45.2] - 2026-12-03
 
 ### Corregido

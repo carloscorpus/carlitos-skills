@@ -2,6 +2,18 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). Versionado semántico por skill; la versión vive en `metadata.version` de `SKILL.md`.
 
+## [1.20.0] - 2026-12-08
+
+### Agregado
+- **Cadena de skills en `specs/_index.md`:** una tabla con el punto en que va el tema en design-import → wp-helper → wp-acf → wp-query → wp-woocommerce → wp-seo → wp-manual. Los estados son `hecho`, `en curso`, `pendiente`, `no aplica` y `no detectable`, y cada fila dice qué se comprobó y qué falta. Se calcula siempre a partir del tema y de los specs, no de lo que alguien recuerde. Detalle en `references/cadena.md`.
+- `scripts/cadena.mjs` (`--target`, `--specs`, `--skills-dir`, `--write`): sin `--write` solo lee. Con `--write` cambia solo lo que hay entre sus marcadores (sin marcadores, agrega la sección al final) y respeta el BOM y los saltos de línea. Si los marcadores están rotos o repetidos, o el archivo no es UTF-8, no escribe (sale con 2). Escribe un temporal y lo renombra, y si `_index.md` cambió mientras tanto, no lo pisa (sale con 3).
+- Orden de evaluación: `no aplica` (con el alcance de `_shared.md` aprobado; gana aunque la skill no esté instalada), `no detectable`, `hecho`, `en curso` y `pendiente`.
+- Specs documentales (sin plantilla `.php` del tema): nunca traban una skill. Si están en `pendiente` o `aprobado`, se cuentan en "Falta" de design-import. Las secciones sin grupo (form, modal, acordeón, divisor) no cuentan para wp-acf.
+- `scripts/cadena/reglas.mjs` junta lo que se toma de otras skills (rutas, `require`, etiquetas, el marcador `woo:`), con el archivo de origen de cada regla. La prueba falla si una skill deja de coincidir.
+- `status.mjs`: una línea nueva en `next` cuando la sección falta, está desactualizada o tiene los marcadores rotos; el resto de la salida no cambia. `check.mjs` avisa (sin fallar) si la sección existe y está desactualizada o rota.
+- La plantilla de `_index.md` trae la sección vacía, y el bloque del `CLAUDE.md` del tema pide correr `cadena.mjs --write` después de cada skill de la cadena.
+- Pruebas: 8 fixtures en `tests/fixtures/cadena/` (vacío, recién iniciado, a medias, completo, sin tienda ni listados, con tienda, otra estructura, specs documentales y secciones sin campos), cada uno con su `esperado.json`, más casos de CRLF y BOM, marcadores rotos, bloque editado a mano, specs ilegibles, escritura concurrente, skills no instaladas y las fuentes de `reglas.mjs`.
+
 ## [1.19.0] - 2026-11-29
 
 ### Agregado
