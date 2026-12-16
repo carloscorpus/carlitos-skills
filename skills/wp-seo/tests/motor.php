@@ -197,12 +197,31 @@ function get_taxonomies($a = [], $o = 'names') { return ['category' => 'category
 function get_term_by($campo, $valor, $tax) { return $GLOBALS['terminos'][$tax][$valor] ?? false; }
 function get_term_link($t) { return 'https://demo.test/' . str_replace('_', '-', $t->taxonomy) . '/' . $t->slug . '/'; }
 function is_wp_error($x) { return false; }
+// Como Yoast 29 (inc/options/class-wpseo-taxonomy-meta.php): cada guardado rearma la ficha entera del término con solo
+// lo que recibe (validate_term_meta_data no conserva título, descripción, frase clave ni canónica) y guarda lo que no es
+// el valor por defecto. get_term_meta sin $meta devuelve la ficha completa con los valores por defecto.
 class WPSEO_Taxonomy_Meta
 {
-    public static $meta = ['categoria_servicio' => [31 => ['title' => 'Ansiedad a mano - Demo']]];
-    public static function get_term_meta($term, $tax, $meta = null) { return self::$meta[$tax][(int) $term][$meta] ?? false; }
-    public static function set_value($id, $tax, $clave, $valor) { self::$meta[$tax][$id][preg_replace('/^wpseo_/', '', $clave)] = $valor; }
+    public static $defaults = ['wpseo_title' => '', 'wpseo_desc' => '', 'wpseo_canonical' => '', 'wpseo_focuskw' => '', 'wpseo_focuskeywords' => '[]'];
+    public static $meta = ['categoria_servicio' => [31 => ['wpseo_title' => 'Ansiedad a mano - Demo', 'wpseo_canonical' => 'https://demo.test/canonica-a-mano/']]];
+    public static function get_term_meta($term, $tax, $meta = null)
+    {
+        $ficha = array_merge(self::$defaults, self::$meta[$tax][(int) $term] ?? []);
+        return $meta === null ? $ficha : ($ficha['wpseo_' . $meta] ?? false);
+    }
+    public static function set_values($id, $tax, array $valores)
+    {
+        $limpio = [];
+        foreach (self::$defaults as $k => $d) {
+            $limpio[$k] = isset($valores[$k]) && is_string($valores[$k]) ? $valores[$k] : $d;
+        }
+        self::$meta[$tax][$id] = array_diff_assoc($limpio, self::$defaults);
+    }
+    public static function set_value($id, $tax, $clave, $valor) { self::set_values($id, $tax, [$clave => $valor]); }
 }
+function update_post_meta($id, $k, $v) { $GLOBALS['meta'][$id][$k] = $v; }
+function wp_slash($v) { return $v; }
+function update_option($k, $v, $autoload = null) { $GLOBALS['options'][$k] = $v; return true; }
 require $theme . '/inc/seo/admin.php';
 
 WPSEO_Options::$valores = [
@@ -230,11 +249,27 @@ check('admin: un término vacío se cambia', $plan['termino:categoria_servicio:3
 check('admin: el título del término editado a mano no viene marcado', $plan['termino:categoria_servicio:31:title'] ?? null, 'editado');
 check('admin: la descripción del término se cambia', $plan['termino:categoria_servicio:31:desc'] ?? null, 'cambia');
 check('admin: un término de una taxonomía noindex no aplica', $plan['ninguno:area-depresion'] ?? null, 'no aplica');
-WPSEO_Taxonomy_Meta::set_value(31, 'categoria_servicio', 'wpseo_focuskw', 'tratamiento de ansiedad en lima');
-$GLOBALS['options'][$prefix . '_seo_aplicado']['termino:categoria_servicio:31:desc'] = 'Servicios para la ansiedad.';
-WPSEO_Taxonomy_Meta::set_value(31, 'categoria_servicio', 'wpseo_desc', 'Servicios para la ansiedad.');
+// El Yoast simulado borra como el real: guardar un dato suelto vacía los demás (así falló la 1.1.0).
+$antes = WPSEO_Taxonomy_Meta::$meta;
+WPSEO_Taxonomy_Meta::set_value(99, 'categoria_servicio', 'wpseo_focuskw', 'uno');
+WPSEO_Taxonomy_Meta::set_value(99, 'categoria_servicio', 'wpseo_desc', 'dos');
+check('yoast simulado: un guardado suelto borra lo anterior, como Yoast', WPSEO_Taxonomy_Meta::get_term_meta(99, 'categoria_servicio', 'focuskw'), '');
+WPSEO_Taxonomy_Meta::$meta = $antes;
+
+// Aplicar los tres datos del término (el título editado a mano, marcado a propósito) en una sola pasada.
+$total = $f('aplicar_marcados')(['termino:categoria_servicio:31:focuskw', 'termino:categoria_servicio:31:title', 'termino:categoria_servicio:31:desc']);
+check('aplicar: cuenta los tres datos del término', $total, 3);
+check('aplicar: sobreviven la frase clave, el título y la descripción', [
+    WPSEO_Taxonomy_Meta::get_term_meta(31, 'categoria_servicio', 'focuskw'),
+    WPSEO_Taxonomy_Meta::get_term_meta(31, 'categoria_servicio', 'title'),
+    WPSEO_Taxonomy_Meta::get_term_meta(31, 'categoria_servicio', 'desc'),
+], ['tratamiento de ansiedad en lima', 'Tratamiento de ansiedad en Lima - Demo', 'Servicios para la ansiedad.']);
+check('aplicar: no borra lo que el término ya tenía (canónica)', WPSEO_Taxonomy_Meta::get_term_meta(31, 'categoria_servicio', 'canonical'), 'https://demo.test/canonica-a-mano/');
+check('aplicar: no toca lo que no se marcó', $GLOBALS['meta'][20] ?? [], []);
 $plan = array_column($f('plan')(), 'estado', 'id');
-check('admin: el término ya aplicado queda igual', [$plan['termino:categoria_servicio:31:focuskw'] ?? null, $plan['termino:categoria_servicio:31:desc'] ?? null], ['igual', 'igual']);
+check('admin: el término ya aplicado queda igual', [$plan['termino:categoria_servicio:31:focuskw'] ?? null, $plan['termino:categoria_servicio:31:title'] ?? null, $plan['termino:categoria_servicio:31:desc'] ?? null], ['igual', 'igual', 'igual']);
+$f('aplicar_marcados')(['termino:categoria_servicio:31:desc']);
+check('aplicar otra vez no borra nada', WPSEO_Taxonomy_Meta::get_term_meta(31, 'categoria_servicio', 'focuskw'), 'tratamiento de ansiedad en lima');
 $texto = array_column($f('plan')(), 'nombre', 'id');
 check('admin: la fila noindex dice por qué', $texto['ninguno:area-depresion'] ?? null, '/area/depresion/ · la taxonomía area no se indexa (noindex)');
 

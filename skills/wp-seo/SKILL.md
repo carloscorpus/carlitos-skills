@@ -2,7 +2,7 @@
 name: wp-seo
 description: 'SEO and AI-search readiness (GEO) for a WordPress theme with Yoast SEO (Rank Math detected and audited), in three modes. Configure: Yoast title and description templates for every content type, archive and taxonomy (never the default "X Archive"), noindex for taxonomies without their own listing, author/date archives off, llms.txt on, applied from an admin screen that shows the change first and never overwrites manual edits; keyword research that fills Yoast''s focus keyphrase and leaves a URL/keyphrase/title/description/H1 inventory; schema from ACF added to Yoast''s graph for any business type (LocalBusiness subtypes, health, professional services: Person for people, FAQPage only for visible Q&A); one H1 that names the topic without changing the design; alt for photos of people; fallback meta description from ACF. Migrate: save old URLs before the switch, propose the old→new map, export it for the Redirection plugin (301, ignore & pass parameters), verify it and find domain-replacement leftovers. Audit: crawl the sitemap before delivery or closing a phase (local and production) and report ✅/⚠️/❌, with an optional plain-language client report (HTML/PDF). Use when the user says "SEO", "configura Yoast", "títulos SEO", "meta descripción", "schema", "datos estructurados", "palabras clave", "frase clave", "migración", "redirecciones", "301", "Search Console", "auditoría SEO", "revisión SEO", "GEO", "llms.txt", "antes de entregar", or a spec says `skill: wp-seo`. Runs after wp-acf.'
 metadata:
-  version: "1.1.0"
+  version: "1.1.1"
 ---
 
 # wp-seo
