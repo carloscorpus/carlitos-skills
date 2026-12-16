@@ -1,5 +1,5 @@
 // Lector de los specs de design-import (specs/_index.md, _shared.md y una página por archivo).
-// Sin dependencias. Lo usan design-import (check.mjs), wp-acf (generate.mjs, check.mjs), wp-query y wp-seo.
+// Sin dependencias. Lo usan design-import (check.mjs), wp-acf (generate.mjs, check.mjs), wp-query, wp-seo y wp-helper (install.mjs).
 //
 // ORIGINAL: shared/specs.mjs. Cada skill lleva su copia en skills/<skill>/scripts/lib/specs.mjs.
 // Edita solo este archivo y corre `node scripts/sync-shared.mjs`.
@@ -11,6 +11,14 @@ export const read = (path) => readFileSync(path, 'utf8').replace(/\r\n/g, '\n');
 export const labels = (text) => Object.fromEntries([...text.matchAll(/^- \*\*(.+?):\*\*[ \t]*(.*)$/gm)].map((m) => [m[1], m[2].trim()]));
 export const unwrap = (value) => value.replace(/^`+|`+$/g, '').trim();
 export const normalizeText = (value) => value.replace(/\\\|/g, '|').replace(/<br\s*\/?>/gi, ' ').replace(/\s+/g, ' ').trim();
+// Marcadores de resaltado de <prefix>_highlight() (wp-helper). Es la única lista: wp-helper/install.mjs valida
+// con ella (el orden decide el primer marcador libre) y tiene que coincidir con la de
+// wp-helper/templates/inc/helpers/text.php.tpl ('*|~^='; lo comprueba la prueba de wp-helper).
+// stripMarkers() es solo para comparar el texto del spec con el de la plantilla o la carga (phpLiterals y los
+// check.mjs), nunca para código ni URLs. Lo que se guarda en los specs conserva los marcadores.
+export const HIGHLIGHT_MARKERS = ['*', '|', '~', '^', '='];
+const MARKERS_RE = new RegExp(`[${HIGHLIGHT_MARKERS.map((m) => `\\${m}`).join('')}]`, 'g');
+export const stripMarkers = (value) => value.replace(MARKERS_RE, '');
 export const slugify = (text) => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
 
 // "… Opciones: Madera, Metal." al final de la descripción de un campo -> { madera: 'Madera', metal: 'Metal' }
@@ -283,7 +291,8 @@ export function phpTexts(path) {
 }
 
 // Textos entre comillas dentro de los bloques PHP: la plantilla puede guardar el texto fijo en una
-// variable o arreglo al inicio ($titulo = '...'). Se quitan los marcadores de resaltado (| y *).
+// variable o arreglo al inicio ($titulo = '...'). Se quitan los marcadores de resaltado (HIGHLIGHT_MARKERS):
+// el resultado solo sirve para buscar textos del spec, no es el código de la plantilla.
 export function phpLiterals(path) {
     const literals = [];
     // Atributos con texto del diseño: el alt de una imagen, un title, un aria-label.
@@ -295,7 +304,7 @@ export function phpLiterals(path) {
         for (const [, single, double] of block.matchAll(/'((?:[^'\\]|\\.)*)'|"((?:[^"\\]|\\.)*)"/g)) {
             // Entre comillas dobles, "\n" es un salto de línea (texto de un textarea) y "\$" un signo de dólar.
             const raw = double === undefined ? single : double.replace(/\\[nrt]/g, ' ').replace(/\\\$/g, '$');
-            const text = raw.replace(/\\(['"\\])/g, '$1').replace(/[|*]/g, '').replace(/\s+/g, ' ').trim();
+            const text = stripMarkers(raw.replace(/\\(['"\\])/g, '$1')).replace(/\s+/g, ' ').trim();
             if (text.length > 1) literals.push(text);
         }
     }

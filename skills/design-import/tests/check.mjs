@@ -384,6 +384,42 @@ try {
         assert.equal(r.code, 0, r.stdout);
     });
 
+    // El spec escribe los marcadores de <prefix>_highlight() en "valor actual" (*…* y |…|) y la plantilla los
+    // imprime dentro del literal PHP: antes daba "no aparece en el destino" aunque el texto era el mismo.
+    const marcadores = (dir) => {
+        edit('specs/home.md', '| Hacemos crecer tu negocio |', '| Hacemos *crecer* tu negocio |')(dir);
+        edit('specs/home.md', '| Estrategia, diseño y desarrollo en un solo equipo |', '| Estrategia, diseño<br>y \\|desarrollo\\| en un solo equipo |')(dir);
+        edit('template-parts/pages/home/hero.php', '<p>Estrategia, diseño y desarrollo en un solo equipo</p>', '<p><?= demo_highlight("Estrategia, diseño\\ny |desarrollo| en un solo equipo") ?></p>')(dir);
+    };
+
+    test('check: el valor actual con marcadores * y | coincide con el literal de <prefix>_highlight()', () => {
+        const r = broken('marcadores', (dir) => {
+            marcadores(dir);
+            edit('template-parts/pages/home/hero.php', '<h1 class="text-4xl">Hacemos crecer tu negocio</h1>', "<h1 class=\"text-4xl\"><?= demo_highlight('Hacemos *crecer* tu negocio') ?></h1>")(dir);
+        });
+        assert.equal(r.code, 0, r.stdout);
+        assert.ok(!r.json.warnings.some((w) => /Texto fijo en el destino/.test(w.message)), r.stdout);
+    });
+
+    test('check: también ignora los otros marcadores de wp-helper (~…~)', () => {
+        const r = broken('marcadores-tilde', (dir) => {
+            edit('specs/home.md', '| Hacemos crecer tu negocio |', '| Hacemos ~crecer~ tu negocio |')(dir);
+            edit('template-parts/pages/home/hero.php', '<h1 class="text-4xl">Hacemos crecer tu negocio</h1>', "<h1 class=\"text-4xl\"><?= demo_highlight('Hacemos ~crecer~ tu negocio') ?></h1>")(dir);
+        });
+        assert.equal(r.code, 0, r.stdout);
+        assert.ok(!r.json.warnings.some((w) => /Texto fijo en el destino/.test(w.message)), r.stdout);
+    });
+
+    test('check: con marcadores, un texto distinto en la plantilla sigue dando error', () => {
+        const r = broken('marcadores-distinto', (dir) => {
+            marcadores(dir);
+            edit('template-parts/pages/home/hero.php', '<h1 class="text-4xl">Hacemos crecer tu negocio</h1>', "<h1 class=\"text-4xl\"><?= demo_highlight('Hacemos *otra cosa*') ?></h1>")(dir);
+        });
+        assert.equal(r.code, 4, r.stdout);
+        assert.match(messages(r), /home_hero_titulo: el valor actual "Hacemos \*crecer\* tu negocio" no aparece/);
+        assert.doesNotMatch(messages(r), /home_hero_bajada/);
+    });
+
     test('check: una sección con ACF conectado no compara el valor actual con la plantilla', () => {
         const comportamiento = '- **Comportamiento:** el botón lleva a la sección contacto\n';
         const conectado = broken('acf-conectado', (dir) => {

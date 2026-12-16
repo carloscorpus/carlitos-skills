@@ -31,6 +31,7 @@ import {
     assertNoLeftovers, assertResolved, claudeBlock, ensureRequireLine, fail, patchFile, planFiles, prefixFromSlug,
     renderString, renderTemplates, skillVersion, slugFromTarget, writeFiles,
 } from './lib/common.mjs';
+import { HIGHLIGHT_MARKERS } from './lib/specs.mjs';
 
 const skillDir = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const templatesDir = join(skillDir, 'templates');
@@ -39,7 +40,8 @@ const STYLES_FILE = 'inc/helpers/text-styles.php';
 const START = '// wp-helper:styles:start';
 const END = '// wp-helper:styles:end';
 // Un solo carácter, simétrico. Se excluyen & < > " ' (los toca esc_html) y - _ # @ + % ! (aparecen en texto normal).
-const MARKERS = ['*', '|', '~', '^', '='];
+// La lista vive en shared/specs.mjs (HIGHLIGHT_MARKERS) para que los check.mjs ignoren los mismos marcadores.
+const MARKERS = HIGHLIGHT_MARKERS;
 const STYLE_LINE = /^\s*'([a-z][a-z0-9-]*)' => \['marker' => '(.)', 'class' => '([^'\\]+)'\],\s*$/;
 
 // Cada helper: archivos que instala y archivo que se conecta desde functions.php.

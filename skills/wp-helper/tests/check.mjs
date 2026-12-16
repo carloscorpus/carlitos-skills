@@ -12,6 +12,7 @@ import { homedir, tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
+import { HIGHLIGHT_MARKERS } from '../scripts/lib/specs.mjs';
 
 const testsDir = dirname(fileURLToPath(import.meta.url));
 const install = resolve(testsDir, '..', 'scripts', 'install.mjs');
@@ -113,6 +114,12 @@ try {
     expect(readFileSync(join(theme, 'inc/helpers/text-styles.php'), 'utf8') === stylesBefore, 'reinstalar no cambia text-styles.php');
     expect(readFileSync(join(theme, 'functions.php'), 'utf8') === functions, 'reinstalar no duplica require_once');
     expect(readFileSync(join(theme, 'CLAUDE.md'), 'utf8').split('<!-- wp-helper:start -->').length === 2, 'reinstalar no duplica el bloque de CLAUDE.md');
+
+    // Los marcadores salen de una sola lista (shared/specs.mjs › HIGHLIGHT_MARKERS) y la plantilla PHP repite la misma.
+    const allowed = json(run(theme, '--list'))?.markers?.allowed ?? [];
+    expect(allowed.join('') === HIGHLIGHT_MARKERS.join(''), '--list muestra HIGHLIGHT_MARKERS como permitidos', allowed.join(' '));
+    const phpMarkers = /strpos\('([^']+)', \$marker\)/.exec(readFileSync(resolve(testsDir, '..', 'templates/inc/helpers/text.php.tpl'), 'utf8'))?.[1];
+    expect(phpMarkers === HIGHLIGHT_MARKERS.join(''), 'text.php.tpl acepta los mismos marcadores que HIGHLIGHT_MARKERS', String(phpMarkers));
 
     // Anti-colisión.
     const sameMarker = run(theme, '--add-style', '--name', 'otro', '--marker', '|', '--class', 'text-x');

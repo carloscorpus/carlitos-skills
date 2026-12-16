@@ -2,6 +2,13 @@
 
 Cambios del plugin completo. El detalle de cada skill está en `skills/<skill>/CHANGELOG.md`.
 
+## [1.47.3] - 2026-12-16
+
+### Corregido
+- `design-import` 1.20.1: `check.mjs` ya no da el falso error "el valor actual … no aparece en el destino" cuando el "valor actual" lleva los marcadores de color (`* | ~ ^ =`) y la plantilla imprime ese mismo texto con `<prefix>_highlight()`. Solo puede quitar errores y avisos, no agrega ninguno. El ejemplo de `references/campos-acf.md` escapa `\|Callao\|`. Detalle en `skills/design-import/CHANGELOG.md`.
+- `wp-acf` 1.14.2: `check.mjs` vuelve a avisar "sigue fijo en la plantilla" cuando el texto fijo lleva marcadores de color, y compara con la carga usando todos los marcadores de `wp-helper`. Detalle en `skills/wp-acf/CHANGELOG.md`.
+- `wp-helper` 1.3.2: `install.mjs` toma los marcadores permitidos de la lista común `HIGHLIGHT_MARKERS`, la misma que usan los `check.mjs`. Los helpers PHP no cambian. Detalle en `skills/wp-helper/CHANGELOG.md`.
+
 ## [1.47.2] - 2026-12-08
 
 ### Corregido

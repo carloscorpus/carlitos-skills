@@ -58,7 +58,7 @@ A title or paragraph the design splits with `<br>` is **one** `textarea`, not `�
 
 | Campo | Tipo | Descripción | Valor actual | Requerido |
 |---|---|---|---|---|
-| `home_hero_titulo` | textarea | Título principal de la portada, en dos líneas. Usa Enter para pasar a otra línea. | Terminal Portuario<br>del |Callao| | sí |
+| `home_hero_titulo` | textarea | Título principal de la portada, en dos líneas. Usa Enter para pasar a otra línea. | Terminal Portuario<br>del \|Callao\| | sí |
 
 A `<br>` the design shows only on some screens (a class such as `hidden md:block`) is a break on every screen too: write it as `<br>` and mobile shows the same lines as desktop. A part with its own color class is written with that style's marker; if the style does not exist yet, add it with `wp-helper` without asking (the class from the design, the name without `text-`, the first free marker). `check.mjs` warns when a section has `_linea_1`, `_linea_2`… fields.
 

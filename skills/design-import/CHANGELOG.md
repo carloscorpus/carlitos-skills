@@ -2,6 +2,16 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). Versionado semántico por skill; la versión vive en `metadata.version` de `SKILL.md`.
 
+## [1.20.1] - 2026-12-16
+
+### Corregido
+- `check.mjs`: en una sección `aplicado`, un "valor actual" con los marcadores de color de `<prefix>_highlight()` (`Protegemos la *belleza* de tus superficies.`, `Terminal Portuario<br>del \|Callao\|`) daba "el valor actual … no aparece en el destino", aunque la plantilla tuviera ese mismo texto dentro del literal PHP (`lamipro_highlight('Protegemos la *belleza* …')`).
+- Causa: desde 1.3.1, `phpLiterals()` quita `|` y `*` de los textos de la plantilla, pero el "valor actual" del spec se comparaba con sus marcadores, así que un lado los tenía y el otro no. No salía en los proyectos anteriores porque las secciones con colores ya estaban en `ACF: conectado`, y ahí la comparación no se hace.
+- Corrección: si el texto no coincide tal cual, se compara también sin marcadores en los dos lados. Esto vale para el error y para el aviso "Texto fijo en el destino que no está en el spec". La comparación de siempre va primero, así que solo pueden salir menos errores y menos avisos, nunca más. Los specs y la carga inicial conservan los marcadores; `normalizeText()` no cambia.
+- Los marcadores son todos los que acepta `wp-helper` (`* | ~ ^ =`) y vienen de una sola lista: `HIGHLIGHT_MARKERS` en `lib/specs.mjs`, la misma con la que `wp-helper` los valida. `phpLiterals()` y la comparación quitan los mismos con `stripMarkers()`. Antes `phpLiterals()` quitaba solo `|` y `*`. Quitar también `~ ^ =` no cambia nada más: lo que devuelve `phpLiterals()` solo se usa para buscar los textos del spec, y la comparación quita los mismos marcadores en los dos lados.
+- `references/campos-acf.md`: el ejemplo de texto en varias líneas escribe `del \|Callao\|`. Sin `\`, la tabla cortaba la celda en cada `|` y la fila quedaba con columnas de más.
+- Pruebas: valor actual con `*…*`, con `\|…\|` (con `<br>`) y con `~…~` contra `<prefix>_highlight()`. Si el texto es distinto, el error sigue saliendo.
+
 ## [1.20.0] - 2026-12-08
 
 ### Agregado

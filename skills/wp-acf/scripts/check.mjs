@@ -22,7 +22,7 @@ import { parseArgs } from 'node:util';
 import { fail, toList } from './lib/common.mjs';
 import { buildAll, decideScreen, flattenGroup, locationFor, SCREEN_CLASSIC, screenOf } from './lib/acf-build.mjs';
 import { existingGroups } from './lib/acf-json.mjs';
-import { hasSpecs, labels, lineSplits, loadSpecs, normalizeText, phpLiterals, phpTexts, read, unwrap } from './lib/specs.mjs';
+import { hasSpecs, labels, lineSplits, loadSpecs, normalizeText, phpLiterals, phpTexts, read, stripMarkers, unwrap } from './lib/specs.mjs';
 
 let args;
 try {
@@ -251,8 +251,10 @@ for (const page of pages) {
 
         const texts = section.fields.filter((f) => ['text', 'textarea', 'wysiwyg'].includes(f.type) && f.current && f.current !== '—');
         const templateText = [...found.flatMap((p) => phpTexts(join(target, p))), ...found.flatMap((p) => phpLiterals(join(target, p)))].join(' ');
+        // El valor actual trae los marcadores de color y phpLiterals los quita: se busca también sin ellos.
+        const plain = (text) => stripMarkers(text).replace(/\s+/g, ' ').trim();
         for (const field of texts) {
-            if (templateText.includes(field.current)) warn(where, `${field.name}: el texto "${field.current.slice(0, 40)}" sigue fijo en la plantilla.`);
+            if (templateText.includes(field.current) || (plain(field.current) !== '' && plain(templateText).includes(plain(field.current)))) warn(where, `${field.name}: el texto "${field.current.slice(0, 40)}" sigue fijo en la plantilla.`);
         }
 
         if (!seedExists) {
@@ -260,10 +262,10 @@ for (const page of pages) {
             continue;
         }
         if (!new RegExp(`['"]${escapeRe(section.group)}['"]\\s*=>`).test(seedText)) error(where, `La carga ${seedRel} no trae el grupo ${section.group}.`);
-        // phpLiterals quita `|` y `*` de los textos del seed: el valor del spec se compara igual ("Los campos con * son…").
+        // phpLiterals quita los marcadores de los textos del seed: el valor del spec se compara igual ("Los campos con * son…").
         const seedPlain = normalizeText(seedLiterals);
         for (const field of texts) {
-            if (!seedPlain.includes(normalizeText(field.current.replace(/[|*]/g, '')))) error(where, `${field.name}: el valor actual "${field.current.slice(0, 40)}" no está en ${seedRel}.`);
+            if (!seedPlain.includes(normalizeText(stripMarkers(field.current)))) error(where, `${field.name}: el valor actual "${field.current.slice(0, 40)}" no está en ${seedRel}.`);
         }
     }
 
