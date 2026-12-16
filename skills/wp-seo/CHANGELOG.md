@@ -2,6 +2,17 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). Versión propia de la skill (semver), en `metadata.version` de `SKILL.md`.
 
+## [1.1.1] - 2026-12-16
+
+Se actualiza en cada proyecto con `install.mjs --overwrite` de los cinco archivos de `inc/seo/` (`install.mjs --check` da la línea). Después, en Herramientas › SEO del tema, se vuelven a aplicar los términos: la frase clave y el título que se borraron vuelven desde `palabras-clave.md`.
+
+### Corregido
+- **Aplicar un término dejaba solo la descripción.** La 1.1.0 guardaba la frase clave, el título y la descripción de cada término en tres llamadas a `WPSEO_Taxonomy_Meta::set_value()`. Pero Yoast rearma la ficha entera del término en cada guardado con solo lo que recibe (`validate_term_meta_data` no conserva el título, la descripción, la frase clave, la canónica ni los datos para redes), así que cada guardado borraba el anterior y también lo demás que el término tuviera. Ahora se guarda una sola vez por término con `set_values()`: todo lo que el término ya tiene más lo marcado, como hace el editor del término de Yoast. Visto en un proyecto real con Yoast 29.0.
+- El Yoast simulado de la prueba guardaba sin borrar, al revés del real, y por eso la prueba no lo detectó. Ahora se comporta como Yoast 29.
+
+### Probado
+- `tests/motor.php` aplica los tres datos de un término (con el título editado a mano, marcado a propósito) y revisa que sobreviven los tres y la canónica que el término ya tenía; que aplicar otra vez no borra nada; y que el Yoast simulado borra como el real con un guardado suelto. Para probarlo sin el redirect, la pantalla aplica con la nueva función `<prefijo>_seo_aplicar_marcados()`.
+
 ## [1.1.0] - 2026-12-16
 
 Se actualiza en cada proyecto con `install.mjs --overwrite inc/seo/motor.php,inc/seo/schema.php,inc/seo/pieza.php,inc/seo/descripcion.php,inc/seo/admin.php` (los cinco llevan la versión del motor; solo la pantalla cambia de verdad, y `install.mjs --check` da la línea). La auditoría se usa desde la skill, sin instalar nada.

@@ -2,6 +2,11 @@
 
 Cambios del plugin completo. El detalle de cada skill está en `skills/<skill>/CHANGELOG.md`.
 
+## [1.48.1] - 2026-12-16
+
+### Corregido
+- `wp-seo` 1.1.1: Herramientas › SEO del tema guarda la frase clave, el título y la descripción de cada término en una sola vez, encima de lo que el término ya tiene. La 1.1.0 los guardaba por separado y Yoast borraba el anterior en cada guardado: solo quedaba la descripción. Se actualiza en cada proyecto con `install.mjs --overwrite` de los cinco archivos de `inc/seo/` y se vuelven a aplicar los términos. Detalle en `skills/wp-seo/CHANGELOG.md`.
+
 ## [1.48.0] - 2026-12-16
 
 ### Agregado

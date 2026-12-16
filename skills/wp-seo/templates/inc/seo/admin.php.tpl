@@ -320,33 +320,51 @@ function {{PREFIX}}_seo_aplicar(): void
     }
     check_admin_referer('{{PREFIX}}_seo_aplicar');
     $marcados = array_map('sanitize_text_field', (array) wp_unslash($_POST['items'] ?? []));
-    $aplicado = (array) get_option('{{PREFIX}}_seo_aplicado', []);
-    $total = 0;
-    if ({{PREFIX}}_seo_plugin() === 'yoast' && class_exists('WPSEO_Options')) {
-        foreach ({{PREFIX}}_seo_plan() as $item) {
-            if (!in_array($item['id'], $marcados, true) || !in_array($item['estado'], ['cambia', 'editado'], true)) {
-                continue;
-            }
-            $destino = $item['destino'];
-            if ($destino['tipo'] === 'meta') {
-                // Yoast actualiza su índice solo al cambiar un meta _yoast_wpseo_*.
-                update_post_meta((int) $destino['post'], $destino['clave'], wp_slash((string) $item['propuesto']));
-            } elseif ($destino['tipo'] === 'termino') {
-                if (!class_exists('WPSEO_Taxonomy_Meta')) {
-                    continue;
-                }
-                WPSEO_Taxonomy_Meta::set_value((int) $destino['termino'], (string) $destino['taxonomia'], 'wpseo_' . $destino['clave'], (string) $item['propuesto']);
-                {{PREFIX}}_seo_reindexar_termino((int) $destino['termino']);
-            } else {
-                WPSEO_Options::set((string) $destino['clave'], $item['propuesto']);
-            }
-            $aplicado[$item['id']] = $item['propuesto'];
-            $total++;
-        }
-        update_option('{{PREFIX}}_seo_aplicado', $aplicado, false);
-    }
+    $total = {{PREFIX}}_seo_aplicar_marcados($marcados);
     wp_safe_redirect(add_query_arg(['page' => {{PREFIX_UPPER}}_SEO_PAGINA, 'aplicados' => $total], admin_url('tools.php')));
     exit;
+}
+
+// Aplica las filas marcadas que se pueden aplicar. Devuelve cuántas.
+function {{PREFIX}}_seo_aplicar_marcados(array $marcados): int
+{
+    if ({{PREFIX}}_seo_plugin() !== 'yoast' || !class_exists('WPSEO_Options')) {
+        return 0;
+    }
+    $aplicado = (array) get_option('{{PREFIX}}_seo_aplicado', []);
+    $total = 0;
+    $terminos = []; // "taxonomía:id" => datos de Yoast a guardar juntos
+    foreach ({{PREFIX}}_seo_plan() as $item) {
+        if (!in_array($item['id'], $marcados, true) || !in_array($item['estado'], ['cambia', 'editado'], true)) {
+            continue;
+        }
+        $destino = $item['destino'];
+        if ($destino['tipo'] === 'meta') {
+            // Yoast actualiza su índice solo al cambiar un meta _yoast_wpseo_*.
+            update_post_meta((int) $destino['post'], $destino['clave'], wp_slash((string) $item['propuesto']));
+        } elseif ($destino['tipo'] === 'termino') {
+            if (!class_exists('WPSEO_Taxonomy_Meta')) {
+                continue;
+            }
+            $llave = $destino['taxonomia'] . ':' . $destino['termino'];
+            $terminos[$llave] ??= ['taxonomia' => (string) $destino['taxonomia'], 'termino' => (int) $destino['termino'], 'valores' => []];
+            $terminos[$llave]['valores']['wpseo_' . $destino['clave']] = (string) $item['propuesto'];
+        } else {
+            WPSEO_Options::set((string) $destino['clave'], $item['propuesto']);
+        }
+        $aplicado[$item['id']] = $item['propuesto'];
+        $total++;
+    }
+    // Yoast rearma la ficha entera del término en cada guardado con solo lo que recibe: título, descripción, frase
+    // clave, canónica y redes que no vengan quedan vacíos (validate_term_meta_data no los conserva). Por eso se
+    // guarda una sola vez por término, con todo lo que ya tiene más lo marcado, como hace el editor del término.
+    foreach ($terminos as $t) {
+        $actual = WPSEO_Taxonomy_Meta::get_term_meta($t['termino'], $t['taxonomia']);
+        WPSEO_Taxonomy_Meta::set_values($t['termino'], $t['taxonomia'], array_merge(is_array($actual) ? $actual : [], $t['valores']));
+        {{PREFIX}}_seo_reindexar_termino($t['termino']);
+    }
+    update_option('{{PREFIX}}_seo_aplicado', $aplicado, false);
+    return $total;
 }
 
 // La meta de Yoast de un término vive en una opción y no pasa por la edición del término: se le pide a Yoast que
