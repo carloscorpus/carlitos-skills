@@ -1,5 +1,6 @@
 #!/usr/bin/env node
-// Auditoría SEO de un sitio WordPress (local o producción). Solo lectura: GET y HEAD, nunca envía formularios.
+// Auditoría SEO de un sitio WordPress (local o producción). Solo lectura: GET y HEAD (más un POST a xmlrpc.php que
+// solo pide la lista de métodos), nunca envía formularios. Repite 2 veces lo que responde 502/503/504.
 // Sin dependencias (Node 18+).
 //
 // Uso:
@@ -23,7 +24,7 @@ import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { fail } from './lib/common.mjs';
-import { fetchChain, findSitemaps, parseHtml, parseRobots, pool, readSitemap, robotsAllowsRoot, schemaNodes, typesOf } from './lib/html.mjs';
+import { fetchChain, findSitemaps, parseHtml, parseRobots, pool, readSitemap, robotsAllowsRoot, schemaNodes, typesOf, USER_AGENT } from './lib/html.mjs';
 import { buildConfig, inventoryPath, parseInventory } from './lib/seo-build.mjs';
 import { labels, read } from './lib/specs.mjs';
 
@@ -56,6 +57,8 @@ const origin = base.origin;
 const host = base.hostname.replace(/^www\./, '');
 const max = Number(args.max) || 300;
 const limit = Math.max(1, Number(args.concurrencia) || 4);
+// Consejo para un 5xx que no se arregla al repetir (en Local WP suele ser PHP saturado por la auditoría misma).
+const BUSY_HINT = ` Si el sitio carga bien en el navegador, el servidor estaba saturado: vuelve a auditar con --concurrencia ${Math.max(1, Math.floor(limit / 2))}.`;
 
 // Tema (opcional): specs, configuración esperada e inventario.
 const themeDir = args.target ? resolve(args.target) : existsSync(join(process.cwd(), 'style.css')) ? process.cwd() : null;
@@ -147,7 +150,8 @@ for (const { url, res, html } of results) {
         add('error', 'Rastreo', `El sitemap lista una URL que redirige (${res.chain.map((c) => c.status).join(' → ')}): debe listar la final.`, [url], { final: res.url });
     }
     if (res.status !== 200) {
-        add('error', 'Rastreo', `Responde ${res.status || res.error}.`, [url]);
+        const busy = res.attempts > 1 && res.status >= 500;
+        add('error', 'Rastreo', busy ? `Responde ${res.status || res.error} tras ${res.attempts} intentos.${BUSY_HINT}` : `Responde ${res.status || res.error}.`, [url]);
         continue;
     }
     if (!html) continue;
@@ -261,12 +265,20 @@ function checkExpectedSchema(url, html, nodes) {
     }
     const page = expected.paginas.find((p) => bodyMatches(html.bodyClass, p.donde));
     if (!page) return;
-    const webpage = nodes.find((n) => typesOf(n).includes('WebPage'));
+    const webpage = pageNode(nodes, url, html.links.canonical);
     const pageTypes = page.tipos.filter((t) => t !== 'FAQPage');
     const missingPage = pageTypes.filter((t) => !typesOf(webpage).includes(t));
     if (missingPage.length) add('error', 'Datos estructurados', `El WebPage no tiene el tipo ${missingPage.join(', ')} que pide ${page.spec}.`, [url]);
     if (page.entidad && !all.includes(page.entidad.tipo)) add('error', 'Datos estructurados', `Falta la entidad ${page.entidad.tipo} que pide ${page.spec}.`, [url]);
     if (page.faq && !all.includes('FAQPage') && !all.includes('Question')) add('aviso', 'Datos estructurados', `${page.spec} tiene preguntas en el spec pero la página no imprime FAQPage (¿el campo está vacío?).`, [url]);
+}
+
+// El nodo que describe la página: el de tipo *Page cuyo @id es la URL (o su canonical); si no, el que dice WebPage;
+// si no, el primero *Page. En un archivo de tipo de contenido Yoast imprime "@type": "CollectionPage" solo.
+function pageNode(nodes, url, canonical) {
+    const pages = nodes.filter((n) => typesOf(n).some((t) => /Page$/.test(t)));
+    const own = new Set([url, canonical].filter(Boolean).map(normal));
+    return pages.find((n) => own.has(normal(String(n['@id'] ?? '').replace(/#.*$/, '')))) ?? pages.find((n) => typesOf(n).includes('WebPage')) ?? pages[0];
 }
 
 // Duplicados
@@ -277,8 +289,12 @@ for (const [h1, urls] of Object.entries(h1s)) if (urls.length > 1) add('aviso', 
 // Enlaces internos que no están en el sitemap: se revisan (con tope).
 const toCheck = [...internal].filter((u) => !sitemapSet.has(u)).slice(0, Number(args['max-enlaces']) || 200);
 const linkResults = await pool(toCheck, limit, async (u) => ({ u, r: await fetchChain(u, { method: 'GET', body: false }) }));
-const broken = linkResults.filter(({ r }) => r.status >= 400 || r.status === 0);
+// Un 5xx o una conexión que falla no es un enlace roto: es el servidor (se avisa aparte). Un bucle de redirecciones sí.
+const serverDown = ({ r }) => r.status >= 500 || (r.status === 0 && r.error !== 'demasiadas redirecciones');
+const broken = linkResults.filter((l) => (l.r.status >= 400 || l.r.status === 0) && !serverDown(l));
 if (broken.length) add('error', 'Rastreo', `${broken.length} enlaces internos rotos.`, broken.map(({ u }) => u));
+const unanswered = linkResults.filter(serverDown);
+if (unanswered.length) add('aviso', 'Rastreo', `${unanswered.length} enlaces internos no respondieron (${[...new Set(unanswered.map(({ r }) => r.status || r.error))].join(', ')}), ni al repetirlos.${BUSY_HINT}`, unanswered.map(({ u }) => u));
 const redirected = linkResults.filter(({ r }) => r.chain.length > 1 && r.status === 200);
 if (redirected.length) add('aviso', 'Rastreo', `${redirected.length} enlaces internos pasan por una redirección (enlaza a la URL final).`, redirected.map(({ u }) => u));
 
@@ -309,6 +325,27 @@ if (oldDomain) {
 
 // ---------- URLs especiales de WordPress ----------
 
+// ¿XML-RPC está activo? Un GET siempre da 405 aunque esté desactivado, así que se le pide la lista de métodos
+// (system.listMethods: no inicia sesión ni cambia nada). Activo solo si responde una lista; un fault (-32601 cuando
+// un plugin lo desactiva), 403, 404 o cualquier otra cosa cuenta como desactivado.
+async function xmlrpcCheck(url) {
+    try {
+        const res = await fetch(url, {
+            method: 'POST',
+            redirect: 'manual',
+            headers: { 'user-agent': USER_AGENT, 'content-type': 'text/xml' },
+            body: '<?xml version="1.0"?><methodCall><methodName>system.listMethods</methodName><params></params></methodCall>',
+            signal: AbortSignal.timeout(20000),
+        });
+        const body = await res.text().catch(() => '');
+        const fault = /<fault>[\s\S]*?<name>faultCode<\/name>\s*<value>\s*<int>(-?\d+)<\/int>/i.exec(body);
+        if (res.status === 200 && /<methodResponse/i.test(body) && !/<fault>/i.test(body)) return { on: true, url };
+        return { on: false, url, why: fault ? `responde el error ${fault[1]}` : `responde ${res.status}` };
+    } catch (e) {
+        return { on: false, url, why: e.cause?.code ?? e.message };
+    }
+}
+
 const special = async (path) => fetchChain(new URL(path, origin).href);
 const search = await special('/?s=seo-auditoria');
 if (search.status === 200) {
@@ -334,9 +371,9 @@ if (Array.isArray(usersList) && usersList.length) add('error', 'Seguridad', `/wp
 else add('ok', 'Seguridad', '/wp-json/wp/v2/users no lista usuarios sin sesión.');
 const readme = await special('/readme.html');
 if (readme.status === 200) add('aviso', 'Seguridad', 'readme.html está publicado (muestra que es WordPress y su versión): bórralo en el servidor.', [readme.url]);
-const xmlrpc = await special('/xmlrpc.php');
-if (xmlrpc.status === 405 || (xmlrpc.status === 200 && /XML-RPC/i.test(xmlrpc.body))) add('aviso', 'Seguridad', 'xmlrpc.php responde. Si nadie lo usa (Jetpack, app móvil), desactívalo o bloquéalo en el servidor.', [xmlrpc.url]);
-else add('ok', 'Seguridad', `xmlrpc.php no está disponible (${xmlrpc.status}).`);
+const xmlrpc = await xmlrpcCheck(new URL('/xmlrpc.php', origin).href);
+if (xmlrpc.on) add('aviso', 'Seguridad', 'xmlrpc.php responde. Si nadie lo usa (Jetpack, app móvil), desactívalo o bloquéalo en el servidor.', [xmlrpc.url]);
+else add('ok', 'Seguridad', `xmlrpc.php no está disponible (${xmlrpc.why}).`);
 const feed = await special('/feed/');
 add(feed.status === 200 ? 'ok' : 'aviso', 'URLs de WordPress', `El feed responde ${feed.status}.`, [feed.url]);
 

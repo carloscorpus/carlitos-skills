@@ -2,6 +2,11 @@
 
 Cambios del plugin completo. El detalle de cada skill está en `skills/<skill>/CHANGELOG.md`.
 
+## [1.48.0] - 2026-12-16
+
+### Agregado
+- `wp-seo` 1.1.0: Herramientas › SEO del tema aplica la frase clave, el título y la descripción de los términos de taxonomía que se indexan, y reconoce la página de entradas (`/blog/`). La auditoría ya no da el falso error de CollectionPage, vuelve a pedir lo que responde 502/503/504 (Local WP saturado) y solo avisa de xmlrpc.php si XML-RPC responde de verdad. Se actualiza en cada proyecto con `install.mjs --overwrite` de los cinco archivos de `inc/seo/` (`install.mjs --check` da la línea). Detalle en `skills/wp-seo/CHANGELOG.md`.
+
 ## [1.47.3] - 2026-12-16
 
 ### Corregido

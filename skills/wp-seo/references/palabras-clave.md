@@ -25,5 +25,6 @@ Investigación: 2026-11-28. Fuentes: búsqueda web, autocompletado de Google y B
 ```
 
 - One row per URL. A row for a template documents the pattern: put `—` in Título/Descripción (the Yoast template and the ACF fallback cover them); it is not applied to a post.
+- The blog page (the posts page in Ajustes › Lectura) and the terms of a taxonomy that is indexed (`/<taxonomía>/<término>/`) are applied like any page. A term of a taxonomy with noindex shows as "No aplica": no row needed.
 - `Estado`: `pendiente` until the user approves; only `aprobado` goes to `inc/seo/config.php` (`generate.mjs`) and then to Yoast (Herramientas › SEO del tema).
 - Show the user the table, not the raw research; keep the research notes below the table or in `specs/seo/investigacion/`.

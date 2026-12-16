@@ -5,7 +5,8 @@
  * Compara lo que propone inc/seo/config.php con lo que hay en el sitio y aplica solo lo marcado:
  * - Ajustes de Yoast (wpseo_titles y wpseo): plantillas de título y descripción de cada contenido, su archivo y cada
  *   taxonomía, noindex de las taxonomías sin listado, archivos de autor y fecha desactivados y llms.txt.
- * - Inventario aprobado (specs/seo/palabras-clave.md): frase clave objetivo, título y descripción de cada página.
+ * - Inventario aprobado (specs/seo/palabras-clave.md): frase clave objetivo, título y descripción de cada página
+ *   (también la página de entradas) y de cada término de una taxonomía que se indexa.
  * Nunca pisa lo editado a mano: un valor solo viene marcado si es el predeterminado de Yoast, está vacío o es el
  * último que aplicó esta pantalla (se guarda en la opción {{PREFIX}}_seo_aplicado). Lo demás sale como "editado a
  * mano" y solo se reemplaza si se marca a propósito. Con Rank Math la pantalla solo muestra la lista para hacerlo a mano.
@@ -105,7 +106,7 @@ function {{PREFIX}}_seo_plan_paginas(array $config, bool $yoast, array $aplicado
 {
     $items = [];
     foreach ((array) ($config['inventario'] ?? []) as $fila) {
-        foreach ({{PREFIX}}_seo_destinos_url((string) ($fila['url'] ?? '')) as $destino) {
+        foreach ({{PREFIX}}_seo_destinos_url((string) ($fila['url'] ?? ''), $config) as $destino) {
             $valor = (string) ($fila[$destino['campo']] ?? '');
             if ($valor === '') {
                 continue;
@@ -113,6 +114,7 @@ function {{PREFIX}}_seo_plan_paginas(array $config, bool $yoast, array $aplicado
             $id = [
                 'meta' => 'meta:' . ($destino['post'] ?? '') . ':' . ($destino['clave'] ?? ''),
                 'opcion' => 'opcion:wpseo_titles:' . ($destino['clave'] ?? ''),
+                'termino' => 'termino:' . ($destino['taxonomia'] ?? '') . ':' . ($destino['termino'] ?? '') . ':' . ($destino['clave'] ?? ''),
             ][$destino['tipo']] ?? 'ninguno:' . sanitize_title((string) ($fila['url'] ?? ''));
             $item = [
                 'id' => $id,
@@ -128,6 +130,11 @@ function {{PREFIX}}_seo_plan_paginas(array $config, bool $yoast, array $aplicado
             } elseif ($yoast && $destino['tipo'] === 'meta') {
                 $item['actual'] = (string) get_post_meta((int) $destino['post'], $destino['clave'], true);
                 $item['estado'] = {{PREFIX}}_seo_estado($item['actual'], $valor, '', $aplicado[$id] ?? null);
+            } elseif ($yoast && $destino['tipo'] === 'termino') {
+                $item['actual'] = class_exists('WPSEO_Taxonomy_Meta')
+                    ? (string) (WPSEO_Taxonomy_Meta::get_term_meta((int) $destino['termino'], (string) $destino['taxonomia'], (string) $destino['clave']) ?: '')
+                    : '';
+                $item['estado'] = {{PREFIX}}_seo_estado($item['actual'], $valor, '', $aplicado[$id] ?? null);
             } elseif ($yoast) {
                 $item['actual'] = WPSEO_Options::get($destino['clave'], null);
                 $item['estado'] = {{PREFIX}}_seo_estado($item['actual'], $valor, WPSEO_Options::get_default('wpseo_titles', $destino['clave']), $aplicado[$id] ?? null);
@@ -138,12 +145,27 @@ function {{PREFIX}}_seo_plan_paginas(array $config, bool $yoast, array $aplicado
     return $items;
 }
 
-// Dónde se guarda cada dato de una fila del inventario: la meta del post (página, entrada, contenido) o, si la URL
-// es el archivo de un tipo de contenido, la plantilla de ese archivo en Yoast.
-function {{PREFIX}}_seo_destinos_url(string $url): array
+// ¿El enlace de WordPress apunta a esta ruta? (sin importar la barra final)
+function {{PREFIX}}_seo_misma_ruta($enlace, string $ruta): bool
+{
+    return is_string($enlace) && $enlace !== ''
+        && untrailingslashit((string) wp_parse_url($enlace, PHP_URL_PATH)) === untrailingslashit($ruta);
+}
+
+// Dónde se guarda cada dato de una fila del inventario: la meta del post (página, entrada, contenido, también la
+// página de entradas), la plantilla del archivo de un tipo de contenido en Yoast o la meta de Yoast de un término.
+function {{PREFIX}}_seo_destinos_url(string $url, array $config = []): array
 {
     $ruta = '/' . ltrim((string) (wp_parse_url($url, PHP_URL_PATH) ?: '/'), '/');
-    $post = $ruta === '/' ? (int) get_option('page_on_front') : url_to_postid(home_url($ruta));
+    $post = $ruta === '/' ? (int) get_option('page_on_front') : 0;
+    // url_to_postid() devuelve 0 para la página de entradas (Ajustes › Lectura), así que se mira antes.
+    $blog = (int) get_option('page_for_posts');
+    if (!$post && $blog && {{PREFIX}}_seo_misma_ruta(get_permalink($blog), $ruta)) {
+        $post = $blog;
+    }
+    if (!$post && $ruta !== '/') {
+        $post = url_to_postid(home_url($ruta));
+    }
     if ($post) {
         return [
             ['tipo' => 'meta', 'post' => $post, 'clave' => '_yoast_wpseo_focuskw', 'campo' => 'frase', 'etiqueta' => __('frase clave', '{{SLUG}}')],
@@ -160,7 +182,40 @@ function {{PREFIX}}_seo_destinos_url(string $url): array
             ];
         }
     }
-    return [['tipo' => 'ninguno', 'campo' => 'frase', 'etiqueta' => __('no encontré la página (un término se edita a mano)', '{{SLUG}}')]];
+    $termino = {{PREFIX}}_seo_termino_de_ruta($ruta);
+    if ($termino) {
+        $tax = $termino->taxonomy;
+        $noindex = $config['yoast']['wpseo_titles']['noindex-tax-' . $tax]
+            ?? (class_exists('WPSEO_Options') ? WPSEO_Options::get('noindex-tax-' . $tax, false) : false);
+        if ($noindex || !is_taxonomy_viewable($tax)) {
+            return [['tipo' => 'ninguno', 'campo' => 'frase', 'etiqueta' => sprintf(__('la taxonomía %s no se indexa (noindex)', '{{SLUG}}'), $tax)]];
+        }
+        $base = ['tipo' => 'termino', 'termino' => (int) $termino->term_id, 'taxonomia' => $tax];
+        return [
+            $base + ['clave' => 'focuskw', 'campo' => 'frase', 'etiqueta' => __('frase clave del término', '{{SLUG}}')],
+            $base + ['clave' => 'title', 'campo' => 'titulo', 'etiqueta' => __('título del término', '{{SLUG}}')],
+            $base + ['clave' => 'desc', 'campo' => 'descripcion', 'etiqueta' => __('descripción del término', '{{SLUG}}')],
+        ];
+    }
+    return [['tipo' => 'ninguno', 'campo' => 'frase', 'etiqueta' => __('no encontré la página ni el término', '{{SLUG}}')]];
+}
+
+// El término cuyo enlace es esta ruta: se busca el último tramo como slug en cada taxonomía pública y se compara
+// el enlace completo (así un término hijo o una base de taxonomía cambiada también se reconocen).
+function {{PREFIX}}_seo_termino_de_ruta(string $ruta)
+{
+    $tramos = array_values(array_filter(explode('/', trim($ruta, '/')), 'strlen'));
+    if (!$tramos) {
+        return null;
+    }
+    $slug = sanitize_title(urldecode((string) end($tramos)));
+    foreach (get_taxonomies(['public' => true], 'names') as $tax) {
+        $termino = get_term_by('slug', $slug, $tax);
+        if ($termino && !is_wp_error($termino) && {{PREFIX}}_seo_misma_ruta(get_term_link($termino), $ruta)) {
+            return $termino;
+        }
+    }
+    return null;
 }
 
 function {{PREFIX}}_seo_mostrar($valor): string
@@ -276,6 +331,12 @@ function {{PREFIX}}_seo_aplicar(): void
             if ($destino['tipo'] === 'meta') {
                 // Yoast actualiza su índice solo al cambiar un meta _yoast_wpseo_*.
                 update_post_meta((int) $destino['post'], $destino['clave'], wp_slash((string) $item['propuesto']));
+            } elseif ($destino['tipo'] === 'termino') {
+                if (!class_exists('WPSEO_Taxonomy_Meta')) {
+                    continue;
+                }
+                WPSEO_Taxonomy_Meta::set_value((int) $destino['termino'], (string) $destino['taxonomia'], 'wpseo_' . $destino['clave'], (string) $item['propuesto']);
+                {{PREFIX}}_seo_reindexar_termino((int) $destino['termino']);
             } else {
                 WPSEO_Options::set((string) $destino['clave'], $item['propuesto']);
             }
@@ -286,4 +347,22 @@ function {{PREFIX}}_seo_aplicar(): void
     }
     wp_safe_redirect(add_query_arg(['page' => {{PREFIX_UPPER}}_SEO_PAGINA, 'aplicados' => $total], admin_url('tools.php')));
     exit;
+}
+
+// La meta de Yoast de un término vive en una opción y no pasa por la edición del término: se le pide a Yoast que
+// rehaga su índice de ese término para que la página muestre lo nuevo. Si Yoast cambia la clase, no pasa nada.
+function {{PREFIX}}_seo_reindexar_termino(int $termino): void
+{
+    $vigia = 'Yoast\WP\SEO\Integrations\Watchers\Indexable_Term_Watcher';
+    if (!function_exists('YoastSEO') || !class_exists($vigia)) {
+        return;
+    }
+    try {
+        $instancia = YoastSEO()->classes->get($vigia);
+        if (is_object($instancia) && method_exists($instancia, 'build_indexable')) {
+            $instancia->build_indexable($termino);
+        }
+    } catch (\Throwable $e) {
+        return;
+    }
 }

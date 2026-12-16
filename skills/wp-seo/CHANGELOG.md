@@ -2,6 +2,22 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). Versión propia de la skill (semver), en `metadata.version` de `SKILL.md`.
 
+## [1.1.0] - 2026-12-16
+
+Se actualiza en cada proyecto con `install.mjs --overwrite inc/seo/motor.php,inc/seo/schema.php,inc/seo/pieza.php,inc/seo/descripcion.php,inc/seo/admin.php` (los cinco llevan la versión del motor; solo la pantalla cambia de verdad, y `install.mjs --check` da la línea). La auditoría se usa desde la skill, sin instalar nada.
+
+### Agregado
+- **Herramientas › SEO del tema aplica los términos de taxonomía.** Una fila aprobada con la URL de un término (`/<taxonomía>/<término>/`) ya no sale "un término se edita a mano · No aplica": la pantalla encuentra el término (por su slug en cada taxonomía pública, comparando su enlace) y muestra y aplica su frase clave, título y descripción de Yoast con `WPSEO_Taxonomy_Meta::set_value()`. Después le pide a Yoast que rehaga el índice de ese término (`Indexable_Term_Watcher::build_indexable()`), porque guardar la opción sola no lo actualiza. Igual que con las páginas: no pisa lo editado a mano. Un término de una taxonomía con noindex (o no pública) dice "la taxonomía … no se indexa (noindex)" en vez de "no encontré". Revisado contra el código de Yoast 28.7.
+
+### Corregido
+- **La página de entradas** (Ajustes › Lectura › "Página de entradas", por ejemplo `/blog/`) se reconoce en Herramientas › SEO del tema: `url_to_postid()` devuelve 0 para esa página, así que salía "No aplica" y se quedaba con el título por defecto de Yoast. Ahora se compara antes con el enlace de esa página.
+- **Falso error de CollectionPage** en `audit.mjs`: en un archivo de tipo de contenido Yoast imprime el nodo de la página con `"@type": "CollectionPage"` solo, sin `WebPage`, y la regla buscaba un nodo con `WebPage`. Ahora toma como nodo de la página el de tipo `…Page` cuyo `@id` es la URL (o su canonical).
+- **502 pasajeros en Local WP**: una pasada completa de `audit.mjs` puede saturar PHP y nginx responde 502 ("no live upstreams") unos segundos. Ahora lo que responde 502, 503 o 504 se vuelve a pedir dos veces (después de 1 s y 3 s). Si sigue fallando, el mensaje lo dice y sugiere bajar `--concurrencia`. Un enlace interno que no responde (5xx o sin conexión) sale como aviso aparte, no entre los "enlaces internos rotos" (esos son los 4xx y los bucles de redirección).
+- **Falso aviso "xmlrpc.php responde"**: un GET siempre da 405, aunque XML-RPC esté desactivado. Ahora la auditoría le pide la lista de métodos con un POST (`system.listMethods`, no inicia sesión ni cambia nada) y avisa solo si responde una lista. El fault -32601 (desactivado por un filtro o un plugin), 403 o 404 cuentan como desactivado.
+
+### Probado
+- `tests/check.mjs`: la página de entradas, un término vacío, editado a mano y ya aplicado, y un término de una taxonomía noindex (motor con WordPress simulado). En la auditoría: un nodo solo `CollectionPage`, una URL que da 502 y después 200, una que da 502 siempre y XML-RPC con fault -32601.
+
 ## [1.0.0] - 2026-11-29
 
 ### Agregado

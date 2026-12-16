@@ -216,7 +216,7 @@ try {
         assert.equal(r.json.engine.installed, false);
         assert.equal(r.json.config, 'falta');
         assert.deepEqual(r.json.acf.postTypes.map((p) => p.name), ['profesional', 'servicio']);
-        assert.deepEqual(r.json.inventory, { rows: 4, approved: 3 });
+        assert.deepEqual(r.json.inventory, { rows: 7, approved: 6 });
         assert.ok(r.json.next.some((n) => n.includes('home.md')));
         assert.ok(r.json.next.some((n) => n.includes('install.mjs')));
     });
@@ -348,6 +348,7 @@ try {
             'GET /wp-json/wp/v2/users': () => ({ type: 'application/json', body: JSON.stringify([{ id: 1, slug: 'admin' }]) }),
             'GET /readme.html': () => ({ body: '<html>WordPress</html>' }),
             'GET /xmlrpc.php': () => ({ status: 405, body: 'XML-RPC server accepts POST requests only.' }),
+            'POST /xmlrpc.php': () => ({ type: 'text/xml', body: '<?xml version="1.0"?><methodResponse><params><param><value><array><data><value><string>wp.getUsersBlogs</string></value></data></array></value></param></params></methodResponse>' }),
             'GET /feed/': () => ({ type: 'application/rss+xml', body: '<rss/>' }),
         });
         auditTheme = theme();
@@ -383,6 +384,31 @@ try {
         ]) assert.match(m, expected);
         assert.doesNotMatch(m, /127\.0\.0\.1.*no existe/, 'la URL del sitio no es un resto de dominio');
         assert.ok(existsSync(auditJson.replace(/\.json$/, '.md')));
+    });
+
+    await test('audit: CollectionPage solo de Yoast, 502 pasajero o persistente y XML-RPC desactivado no son errores', async () => {
+        let base = '';
+        let busy = 0;
+        const collection = { '@context': 'https://schema.org', '@graph': [{ '@type': 'CollectionPage', '@id': 'BASE/profesionales/' }] };
+        base = await serve({
+            'GET /robots.txt': () => ({ type: 'text/plain', body: `Sitemap: ${base}/sitemap.xml\n` }),
+            'GET /sitemap.xml': () => ({ type: 'application/xml', body: `<urlset>${['/', '/profesionales/'].map((p) => `<url><loc>${base}${p}</loc></url>`).join('')}</urlset>` }),
+            'GET /': () => ({ body: page({ base, title: 'Inicio del sitio de prueba', h1: ['Inicio del sitio'], head: `<link rel="canonical" href="${base}/">`, extra: '<a href="/pasajera/">a</a><a href="/caida/">b</a>' }) }),
+            'GET /profesionales/': () => ({ body: page({ base, title: 'Profesionales de salud en Demo', h1: ['Profesionales'], bodyClass: 'archive post-type-archive post-type-archive-profesional', head: `<link rel="canonical" href="${base}/profesionales/">`, jsonld: [JSON.stringify(collection).replaceAll('BASE', base)] }) }),
+            'GET /pasajera/': () => (++busy === 1 ? { status: 502, body: 'Bad Gateway' } : { body: page({ base, title: 'Página que se recupera', h1: ['Se recupera'] }) }),
+            'GET /caida/': () => ({ status: 502, body: 'Bad Gateway' }),
+            'GET /xmlrpc.php': () => ({ status: 405, body: 'XML-RPC server accepts POST requests only.' }),
+            'POST /xmlrpc.php': () => ({ type: 'text/xml', body: '<?xml version="1.0"?><methodResponse><fault><value><struct><member><name>faultCode</name><value><int>-32601</int></value></member><member><name>faultString</name><value><string>server error. requested method system.listMethods does not exist.</string></value></member></struct></value></fault></methodResponse>' }),
+        });
+        const r = await run('audit.mjs', [base, '--target', theme(), '--out', join(tmp, 'aud-falsos')]);
+        assert.equal(r.code, 0, r.stderr || r.stdout);
+        const m = messages(r).join('\n');
+        assert.doesNotMatch(m, /no tiene el tipo CollectionPage/, m);
+        assert.doesNotMatch(m, /enlaces internos rotos/, m);
+        assert.match(m, /aviso: 1 enlaces internos no respondieron \(502\), ni al repetirlos\. .*--concurrencia 2/);
+        assert.ok(busy >= 2, 'la URL que dio 502 se volvió a pedir');
+        assert.doesNotMatch(m, /xmlrpc\.php responde/, m);
+        assert.match(m, /ok: xmlrpc\.php no está disponible \(responde el error -32601\)/);
     });
 
     await test('audit: .local del propio sitio no cuenta; un correo @….local sí', async () => {
