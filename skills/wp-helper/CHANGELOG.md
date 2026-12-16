@@ -2,6 +2,12 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). Versionado semántico por skill; la versión vive en `metadata.version` de `SKILL.md`.
 
+## [1.3.2] - 2026-12-16
+
+### Cambiado
+- `install.mjs` toma la lista de marcadores permitidos (`* | ~ ^ =`, en el mismo orden) de `HIGHLIGHT_MARKERS` en `scripts/lib/specs.mjs`, que viene de `shared/specs.mjs`. Así los `check.mjs` de design-import y wp-acf ignoran exactamente los marcadores que acepta el helper. `--list`, `--add-style` y el primer marcador libre no cambian.
+- La prueba comprueba que `--list` y `templates/inc/helpers/text.php.tpl` (`'*|~^='`) aceptan los mismos marcadores que esa lista. Los helpers PHP no cambian: no hace falta reinstalar nada en los proyectos.
+
 ## [1.3.1] - 2026-11-05
 
 ### Corregido

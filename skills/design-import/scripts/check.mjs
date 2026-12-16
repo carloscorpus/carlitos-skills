@@ -20,7 +20,7 @@ import { blockStatus, chainState, decodeUtf8 } from './cadena/estado.mjs';
 import { parseEnlaces } from './figma/enlaces.mjs';
 import { fail } from './lib/common.mjs';
 import {
-    FILTER_TYPES, ORDER_KEYWORDS, WOO_MODES, WOO_PIECES, labels, lineSplits, noAccent, normalizeText, parseDynamicContent, parseFilters, parseSeo, parseSeoShared, parseTable, parseWoo, phpLiterals, phpTexts, read, unwrap,
+    FILTER_TYPES, ORDER_KEYWORDS, WOO_MODES, WOO_PIECES, labels, lineSplits, noAccent, normalizeText, parseDynamicContent, parseFilters, parseSeo, parseSeoShared, parseTable, parseWoo, phpLiterals, phpTexts, read, stripMarkers, unwrap,
 } from './lib/specs.mjs';
 
 let args;
@@ -393,10 +393,14 @@ for (const name of pageFiles) {
 
             const texts = found.flatMap((p) => phpTexts(join(target, p)));
             const flat = [...texts, ...found.flatMap((p) => phpLiterals(join(target, p)))].join(' ');
+            // El spec escribe los marcadores de color (`del |Callao|`) y phpLiterals los quita: también se compara sin
+            // ellos. La comparación de siempre va primero, así que esto solo puede quitar errores y avisos, nunca sumarlos.
+            const plain = (text) => stripMarkers(text).replace(/\s+/g, ' ').trim();
+            const contains = (hay, needle) => hay.includes(needle) || (plain(needle) !== '' && plain(hay).includes(plain(needle)));
             for (const { field, value } of acfState === 'conectado' ? [] : sectionTexts) {
-                if (!flat.includes(value)) error(where, `${field}: el valor actual "${value.slice(0, 40)}" no aparece en el destino.`);
+                if (!contains(flat, value)) error(where, `${field}: el valor actual "${value.slice(0, 40)}" no aparece en el destino.`);
             }
-            const extra = texts.filter((t) => !sectionTexts.some(({ value }) => value.includes(t) || t.includes(value)));
+            const extra = texts.filter((t) => !sectionTexts.some(({ value }) => contains(value, t) || contains(t, value)));
             if (found.length && extra.length) {
                 const sample = extra.slice(0, 5).map((t) => `"${t.slice(0, 40)}"`).join(', ');
                 warn(where, `Texto fijo en el destino que no está en el spec: ${sample}${extra.length > 5 ? ` (+${extra.length - 5})` : ''}.`);

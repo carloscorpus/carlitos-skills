@@ -625,6 +625,18 @@ try {
         assert.ok(r.json.warnings.some((w) => /home_hero_titulo.*sigue fijo en la plantilla/.test(w.message)), JSON.stringify(r.json.warnings));
     });
 
+    test('check: el texto fijo con marcadores (*…*, ~…~) que sigue en la plantilla también avisa', () => {
+        for (const [i, texto] of ['Hacemos *crecer* tu negocio', 'Hacemos ~crecer~ tu negocio'].entries()) {
+            const { r } = checked(all(
+                change('specs/home.md', '| Hacemos crecer tu negocio |', `| ${texto} |`),
+                change('inc/acf/seed/home.php', "'titulo' => 'Hacemos crecer tu negocio'", `'titulo' => '${texto}'`),
+                change('template-parts/pages/home/hero.php', '<h1><?= esc_html($hero[\'titulo\'] ?? \'\') ?></h1>', `<h1><?= copam_theme_highlight('${texto}') ?></h1>`),
+            ));
+            assert.equal(r.code, 0, `${i}: ${r.stdout}`);
+            assert.ok(r.json.warnings.some((w) => /home_hero_titulo.*sigue fijo en la plantilla/.test(w.message)), JSON.stringify(r.json.warnings));
+        }
+    });
+
     test('check: la carga debe existir y traer el grupo, los textos y los archivos', () => {
         const noSeed = checked((dir) => rmSync(join(dir, 'inc/acf/seed/home.php'))).r;
         assert.match(messages(noSeed), /Falta la carga inc\/acf\/seed\/home\.php/);
@@ -652,6 +664,11 @@ try {
             change('inc/acf/seed/home.php', "'titulo' => 'Hacemos crecer tu negocio'", "'titulo' => 'Hacemos crecer |tu negocio|'"),
         )).r;
         assert.equal(resaltado.code, 0, resaltado.stdout);
+        const tilde = checked(all(
+            change('specs/home.md', '| Hacemos crecer tu negocio |', '| Hacemos ~crecer~ tu negocio |'),
+            change('inc/acf/seed/home.php', "'titulo' => 'Hacemos crecer tu negocio'", "'titulo' => 'Hacemos ~crecer~ tu negocio'"),
+        )).r;
+        assert.equal(tilde.code, 0, tilde.stdout);
     });
 
     // El título del hero en dos líneas: un textarea con <br> en el spec y "\n" en la carga.

@@ -2,6 +2,13 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). Versionado semántico por skill; la versión vive en `metadata.version` de `SKILL.md`.
 
+## [1.14.2] - 2026-12-16
+
+### Corregido
+- `check.mjs`: el aviso "el texto … sigue fijo en la plantilla" no salía si el "valor actual" llevaba marcadores de color (`Hacemos *crecer* tu negocio`) y la plantilla todavía imprimía ese texto fijo con `<prefix>_highlight('Hacemos *crecer* tu negocio')`. Era el mismo fallo de design-import 1.20.1, pero al revés: `phpLiterals()` quita los marcadores de la plantilla y el valor se buscaba con ellos. Ahora, si no aparece tal cual, se busca también sin marcadores en los dos lados.
+- La comparación con la carga (`inc/acf/seed/`) quita los marcadores con `stripMarkers()` en lugar de `/[|*]/g`. Así cubre todos los que acepta `wp-helper` (`* | ~ ^ =`), con la misma lista de `lib/specs.mjs`. Quita los mismos marcadores en los dos lados, así que no aparece ningún error nuevo.
+- Pruebas: el aviso de texto fijo con `*…*` y con `~…~`, y la carga con `~…~`.
+
 ## [1.14.1] - 2026-12-08
 
 ### Corregido
