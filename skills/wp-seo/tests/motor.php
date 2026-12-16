@@ -41,7 +41,7 @@ $GLOBALS['options'] = [];
 function get_option($k, $d = false) { return $GLOBALS['options'][$k] ?? $d; }
 function get_queried_object_id() { return $GLOBALS['page']['id'] ?? 0; }
 function get_queried_object() { return null; }
-function get_permalink($id = 0) { return 'https://demo.test/profesionales/ana-perez/'; }
+function get_permalink($id = 0) { return $id === 20 ? 'https://demo.test/blog/' : 'https://demo.test/profesionales/ana-perez/'; }
 function get_the_title($id = 0) { return 'Dra. Ana Pérez &amp; Asociados'; }
 function has_post_thumbnail($id = 0) { return true; }
 function get_the_post_thumbnail_url($id = 0, $size = '') { return 'https://demo.test/ana.webp'; }
@@ -188,6 +188,21 @@ function untrailingslashit($u) { return rtrim($u, '/'); }
 function sanitize_title($t) { return trim(preg_replace('/[^a-z0-9]+/', '-', strtolower($t)), '-'); }
 $GLOBALS['meta'] = [12 => ['_yoast_wpseo_focuskw' => 'escrita a mano']];
 function get_post_meta($id, $k, $single = false) { return $GLOBALS['meta'][$id][$k] ?? ''; }
+// Términos: ansiedad (categoria_servicio, se indexa) y depresion (area, noindex y sin página propia).
+$GLOBALS['terminos'] = [
+    'categoria_servicio' => ['ansiedad' => (object) ['term_id' => 31, 'taxonomy' => 'categoria_servicio', 'slug' => 'ansiedad']],
+    'area' => ['depresion' => (object) ['term_id' => 41, 'taxonomy' => 'area', 'slug' => 'depresion']],
+];
+function get_taxonomies($a = [], $o = 'names') { return ['category' => 'category', 'post_tag' => 'post_tag', 'area' => 'area', 'categoria_servicio' => 'categoria_servicio']; }
+function get_term_by($campo, $valor, $tax) { return $GLOBALS['terminos'][$tax][$valor] ?? false; }
+function get_term_link($t) { return 'https://demo.test/' . str_replace('_', '-', $t->taxonomy) . '/' . $t->slug . '/'; }
+function is_wp_error($x) { return false; }
+class WPSEO_Taxonomy_Meta
+{
+    public static $meta = ['categoria_servicio' => [31 => ['title' => 'Ansiedad a mano - Demo']]];
+    public static function get_term_meta($term, $tax, $meta = null) { return self::$meta[$tax][(int) $term][$meta] ?? false; }
+    public static function set_value($id, $tax, $clave, $valor) { self::$meta[$tax][$id][preg_replace('/^wpseo_/', '', $clave)] = $valor; }
+}
 require $theme . '/inc/seo/admin.php';
 
 WPSEO_Options::$valores = [
@@ -198,6 +213,7 @@ WPSEO_Options::$valores = [
 ];
 $GLOBALS['options'][$prefix . '_seo_aplicado'] = ['opcion:wpseo_titles:title-ptarchive-profesional' => 'Lo que aplicó la pantalla antes'];
 $GLOBALS['options']['page_on_front'] = 0;
+$GLOBALS['options']['page_for_posts'] = 20; // Ajustes › Lectura › Página de entradas: /blog/
 $config = &$GLOBALS['options']; // (sin uso: la config sale del archivo generado)
 $plan = array_column($f('plan')(), 'estado', 'id');
 check('admin: el valor predeterminado de Yoast se cambia', $plan['opcion:wpseo_titles:title-profesional'] ?? null, 'cambia');
@@ -208,6 +224,19 @@ check('admin: taxonomía sin página propia no aplica', $plan['opcion:wpseo_titl
 check('admin: una opción vacía se cambia', $plan['opcion:wpseo:enable_llms_txt'] ?? null, 'cambia');
 check('admin: una URL que no existe no aplica', $plan['ninguno:no-existe'] ?? null, 'no aplica');
 check('admin: un archivo del inventario va a la plantilla del archivo', isset($plan['opcion:wpseo_titles:metadesc-ptarchive-profesional']), true);
+check('admin: la página de entradas se reconoce (url_to_postid da 0)', $plan['meta:20:_yoast_wpseo_focuskw'] ?? null, 'cambia');
+check('admin: la página de entradas recibe título y descripción', [$plan['meta:20:_yoast_wpseo_title'] ?? null, $plan['meta:20:_yoast_wpseo_metadesc'] ?? null], ['cambia', 'cambia']);
+check('admin: un término vacío se cambia', $plan['termino:categoria_servicio:31:focuskw'] ?? null, 'cambia');
+check('admin: el título del término editado a mano no viene marcado', $plan['termino:categoria_servicio:31:title'] ?? null, 'editado');
+check('admin: la descripción del término se cambia', $plan['termino:categoria_servicio:31:desc'] ?? null, 'cambia');
+check('admin: un término de una taxonomía noindex no aplica', $plan['ninguno:area-depresion'] ?? null, 'no aplica');
+WPSEO_Taxonomy_Meta::set_value(31, 'categoria_servicio', 'wpseo_focuskw', 'tratamiento de ansiedad en lima');
+$GLOBALS['options'][$prefix . '_seo_aplicado']['termino:categoria_servicio:31:desc'] = 'Servicios para la ansiedad.';
+WPSEO_Taxonomy_Meta::set_value(31, 'categoria_servicio', 'wpseo_desc', 'Servicios para la ansiedad.');
+$plan = array_column($f('plan')(), 'estado', 'id');
+check('admin: el término ya aplicado queda igual', [$plan['termino:categoria_servicio:31:focuskw'] ?? null, $plan['termino:categoria_servicio:31:desc'] ?? null], ['igual', 'igual']);
+$texto = array_column($f('plan')(), 'nombre', 'id');
+check('admin: la fila noindex dice por qué', $texto['ninguno:area-depresion'] ?? null, '/area/depresion/ · la taxonomía area no se indexa (noindex)');
 
 echo json_encode(['passed' => $passed, 'failures' => $failures], JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE);
 exit($failures ? 1 : 0);

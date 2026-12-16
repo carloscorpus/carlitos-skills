@@ -86,17 +86,40 @@ export const typesOf = (node) => (Array.isArray(node?.['@type']) ? node['@type']
 // ("Mozilla/5.0 (compatible; …)") sin serlo. Si otro hosting bloquea este, se cambia con WP_SEO_USER_AGENT.
 export const USER_AGENT = process.env.WP_SEO_USER_AGENT || 'wp-seo-audit/1.0';
 
-// Sigue las redirecciones a mano para ver la cadena. Devuelve { chain: [{ url, status, location }], status, url,
-// headers, body, error }.
-export async function fetchChain(url, { method = 'GET', maxHops = 6, timeout = 20000, body = true } = {}) {
-    const chain = [];
-    let current = url;
-    for (let hop = 0; hop <= maxHops; hop++) {
+// Respuestas de un servidor ocupado (Local WP con PHP saturado da 502 "no live upstreams" unos segundos): se
+// vuelven a pedir con espera creciente antes de darlas por malas.
+const BUSY = new Set([502, 503, 504]);
+const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
+
+// Un pedido, repetido solo si responde 502/503/504 (un sitio caído o sin red falla enseguida). Devuelve
+// { res, error, attempts }.
+async function fetchRetry(url, options, timeout, retries) {
+    for (let attempt = 0; ; attempt++) {
         let res;
         try {
-            res = await fetch(current, { method, redirect: 'manual', headers: { 'user-agent': USER_AGENT, accept: '*/*' }, signal: AbortSignal.timeout(timeout) });
-        } catch (e) {
-            return { chain, status: 0, url: current, headers: {}, body: '', error: e.cause?.code ?? e.message };
+            res = await fetch(url, { ...options, signal: AbortSignal.timeout(timeout) });
+        } catch (error) {
+            return { res: null, error, attempts: attempt + 1 };
+        }
+        const wait = retries[attempt];
+        if (wait === undefined || !BUSY.has(res.status)) return { res, error: null, attempts: attempt + 1 };
+        await res.body?.cancel().catch(() => {});
+        await sleep(wait);
+    }
+}
+
+// Sigue las redirecciones a mano para ver la cadena. Devuelve { chain: [{ url, status, location }], status, url,
+// headers, body, error, attempts }. `attempts` > 1 si algún paso respondió 502/503/504 y se repitió.
+export async function fetchChain(url, { method = 'GET', maxHops = 6, timeout = 20000, body = true, retries = [1000, 3000] } = {}) {
+    const chain = [];
+    let current = url;
+    let attempts = 1;
+    for (let hop = 0; hop <= maxHops; hop++) {
+        const got = await fetchRetry(current, { method, redirect: 'manual', headers: { 'user-agent': USER_AGENT, accept: '*/*' } }, timeout, retries);
+        attempts = Math.max(attempts, got.attempts);
+        const res = got.res;
+        if (!res) {
+            return { chain, status: 0, url: current, headers: {}, body: '', error: got.error.cause?.code ?? got.error.message, attempts };
         }
         const location = res.headers.get('location');
         chain.push({ url: current, status: res.status, location: location ?? null });
@@ -107,9 +130,9 @@ export async function fetchChain(url, { method = 'GET', maxHops = 6, timeout = 2
         }
         const headers = Object.fromEntries(res.headers.entries());
         const text = body && method !== 'HEAD' ? await res.text().catch(() => '') : (await res.body?.cancel().catch(() => {}), '');
-        return { chain, status: res.status, url: current, headers, body: text, error: null };
+        return { chain, status: res.status, url: current, headers, body: text, error: null, attempts };
     }
-    return { chain, status: 0, url: current, headers: {}, body: '', error: 'demasiadas redirecciones' };
+    return { chain, status: 0, url: current, headers: {}, body: '', error: 'demasiadas redirecciones', attempts };
 }
 
 // Ejecuta `fn` sobre `items` con `limit` pedidos a la vez, conservando el orden.

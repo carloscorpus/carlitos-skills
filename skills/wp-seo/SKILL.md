@@ -2,7 +2,7 @@
 name: wp-seo
 description: 'SEO and AI-search readiness (GEO) for a WordPress theme with Yoast SEO (Rank Math detected and audited), in three modes. Configure: Yoast title and description templates for every content type, archive and taxonomy (never the default "X Archive"), noindex for taxonomies without their own listing, author/date archives off, llms.txt on, applied from an admin screen that shows the change first and never overwrites manual edits; keyword research that fills Yoast''s focus keyphrase and leaves a URL/keyphrase/title/description/H1 inventory; schema from ACF added to Yoast''s graph for any business type (LocalBusiness subtypes, health, professional services: Person for people, FAQPage only for visible Q&A); one H1 that names the topic without changing the design; alt for photos of people; fallback meta description from ACF. Migrate: save old URLs before the switch, propose the old→new map, export it for the Redirection plugin (301, ignore & pass parameters), verify it and find domain-replacement leftovers. Audit: crawl the sitemap before delivery or closing a phase (local and production) and report ✅/⚠️/❌, with an optional plain-language client report (HTML/PDF). Use when the user says "SEO", "configura Yoast", "títulos SEO", "meta descripción", "schema", "datos estructurados", "palabras clave", "frase clave", "migración", "redirecciones", "301", "Search Console", "auditoría SEO", "revisión SEO", "GEO", "llms.txt", "antes de entregar", or a spec says `skill: wp-seo`. Runs after wp-acf.'
 metadata:
-  version: "1.0.0"
+  version: "1.1.0"
 ---
 
 # wp-seo
@@ -45,7 +45,7 @@ Read [references/migracion.md](references/migracion.md). Ask once which case it 
 
 ## Auditar
 
-`node <skill>/scripts/audit.mjs <url> [--target <theme>]` (read only, GET and HEAD). Run it locally before delivery and on production after publishing. What it checks and how to read it: [references/auditoria.md](references/auditoria.md). Report in the chat as a short ✅/⚠️/❌ summary grouped by area, with the URLs of each ❌ and what to do. When the local site lags behind production, report differences as differences, not as failures of the skill.
+`node <skill>/scripts/audit.mjs <url> [--target <theme>]` (read only: GET and HEAD, plus a POST to `xmlrpc.php` that only asks for its list of methods). Run it locally before delivery and on production after publishing. What it checks and how to read it: [references/auditoria.md](references/auditoria.md). Report in the chat as a short ✅/⚠️/❌ summary grouped by area, with the URLs of each ❌ and what to do. When the local site lags behind production, report differences as differences, not as failures of the skill.
 
 The **client report is optional**: only when the user asks. Write the four blocks in plain language in `specs/seo/informe.md` and run `report.mjs [--marca "<cliente>"] [--pdf]` ([references/informe.md](references/informe.md)).
 
@@ -64,7 +64,7 @@ The **client report is optional**: only when the user asks. Write the four block
 - Do not touch accounts (Search Console, DNS, Google Business Profile, the old platform): leave the checklist.
 - Do not write Yoast settings or post meta from a script or the database: the admin screen shows and applies them so the user sees each change.
 - Do not overwrite a title, description or keyphrase someone wrote by hand without their explicit tick.
-- Do not post, submit forms or change anything on a site while auditing or verifying: GET and HEAD only.
+- Do not post, submit forms or change anything on a site while auditing or verifying: GET and HEAD only (the one exception is the read-only `system.listMethods` call to `xmlrpc.php`).
 
 ## Reference
 
